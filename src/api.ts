@@ -254,7 +254,45 @@ export interface AdminsResult {
   superUsername: string;
 }
 
+export interface PaymentOrderRow {
+  out_trade_no: string;
+  user_id: string;
+  plan_id: string;
+  days: number;
+  amount_fen: number;
+  status: 'pending' | 'paid' | 'closed' | 'refunded';
+  trade_no: string | null;
+  paid_at: number | null;
+  granted_at: number | null;
+  refund_fee: number | null;
+  created_at: number;
+}
+
+export interface AuditRow {
+  id: number;
+  ts: number;
+  admin: string;
+  role: string;
+  action: string;
+  target: string | null;
+  detail: string | null;
+}
+
 export const adminApi = {
+  payments: (params: { limit?: number; offset?: number; status?: string } = {}) => {
+    const qs = new URLSearchParams();
+    if (params.limit) qs.set('limit', String(params.limit));
+    if (params.offset) qs.set('offset', String(params.offset));
+    if (params.status) qs.set('status', params.status);
+    return req<{ items: PaymentOrderRow[]; total: number }>('/api/admin/payments?' + qs.toString());
+  },
+  reconcilePayments: () =>
+    req<{ checked: number; closed: number; synced: number; failed: number }>('/api/admin/payments/reconcile', { method: 'POST' }),
+  refundPayment: (outTradeNo: string, refundFee: number, reason?: string) =>
+    req<{ outTradeNo: string; refundFee: number; tradeNo: string | null }>('/api/admin/payments/refund', {
+      method: 'POST', body: JSON.stringify({ outTradeNo, refundFee, reason: reason || '' }),
+    }),
+  audit: (limit = 100) => req<{ items: AuditRow[] }>('/api/admin/audit?limit=' + limit),
   login: (username: string, password: string) =>
     req<{ token: string; username: string; super: boolean; ttl: number }>('/api/admin/login', {
       method: 'POST',

@@ -10,6 +10,7 @@ import { ModuleAccess } from './pages/ModuleAccess';
 import { Courses } from './pages/Courses';
 import { DataConfigPage } from './pages/DataConfig';
 import { Admins } from './pages/Admins';
+import { Payments } from './pages/Payments';
 
 // 图表页按需加载：ECharts 只进入这些懒加载 chunk，登录首屏不再预加载/下载。
 const Dashboard = lazy(() => import('./pages/Dashboard').then((m) => ({ default: m.Dashboard })));
@@ -43,6 +44,7 @@ export function App() {
                 <Route path="business" element={<Business />} />
                 <Route path="modules" element={<ModuleAccess />} />
                 <Route path="courses" element={<Courses />} />
+                <Route path="payments" element={<Payments />} />
                 <Route path="data-config" element={<DataConfigPage />} />
                 <Route path="performance" element={<Performance />} />
                 <Route path="logs" element={<Logs />} />
