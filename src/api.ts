@@ -192,6 +192,22 @@ export interface CoursesResult {
 export interface SeriesPoint { date: string; events: number; users: number; conversions: number; errors: number; }
 export interface TimeseriesResult { days: number; series: SeriesPoint[]; }
 
+export interface ServerStatus {
+  at: number; host: string; platform: string; arch: string; node: string; env: string; build: string;
+  uptime: { system: number; process: number };
+  cpu: { cores: number; model: string; load1m: number; load5m: number; load15m: number };
+  memory: { total: number; free: number; used: number; usedPct: number; processRss: number };
+  disks: Record<string, { total?: number; used?: number; free?: number; usedPct?: number; mount?: string; error?: string }>;
+}
+export interface BackupFile {
+  name: string; size: number; createdAt: number; kind: 'database' | 'media';
+}
+export interface BackupList {
+  available: boolean; dir: string; items: BackupFile[]; message?: string;
+}
+export interface AlertItem { ts: number; level: string; message: string; }
+export interface AlertHistory { available: boolean; items: AlertItem[]; message?: string; }
+
 /** 默认请求超时（毫秒）。调用方可按需通过 req 的第三个参数覆盖。 */
 const DEFAULT_TIMEOUT_MS = 15000;
 
@@ -282,10 +298,23 @@ export interface MonitorAlert {
   level: 'critical' | 'warn' | 'info';
   text: string;
 }
+export interface EmailStats {
+  sent: number; failed: number; blocked: number; verified: number; verifyFailed: number; lastSentAt: number;
+}
+export interface PaymentFunnel {
+  created: number; paid: number; granted: number; closed: number; refunded: number; lastReconcileAt: number | null;
+}
+export interface LogSummary {
+  available: boolean; date: string; total: number; sampled: number; truncated: boolean;
+  error: number; warn: number; byLevel: Record<string, number>;
+  topModules: Array<{ module: string; count: number }>; message?: string;
+}
 export interface MonitorResult {
   generatedAt: number;
   health: { db: 'ok' | 'error'; env: string; build: string; uptime: number };
-  channels: { email: boolean; alipay: boolean };
+  channels: { email: boolean; alipay: boolean; emailStats: EmailStats | null };
+  paymentFunnel: PaymentFunnel;
+  logSummary: LogSummary | null;
   totals: { users: number; members: number; bannedUsers: number; orders: number; paidOrders: number };
   today: {
     newUsers: number; activeUsers: number; events: number; conversions: number; errors: number;
@@ -335,6 +364,21 @@ export const adminApi = {
     req<{ ok: boolean; username: string }>('/api/admin/admins/' + encodeURIComponent(id), { method: 'DELETE' }),
   overview: (days: number) => req<Overview>('/api/admin/overview?days=' + days),
   monitor: () => req<MonitorResult>('/api/admin/monitor'),
+  serverStatus: () => req<ServerStatus>('/api/admin/ops/server'),
+  alerts: (limit = 50) => req<AlertHistory>('/api/admin/ops/alerts?limit=' + limit),
+  logSummary: (date: string, hour?: number | null) =>
+    req<LogSummary>('/api/admin/ops/logs/summary?date=' + encodeURIComponent(date) + (hour != null ? '&hour=' + hour : '')),
+  backups: () => req<BackupList>('/api/admin/ops/backups'),
+  createBackup: () => req<{ ok: boolean; output: string; backups: BackupList }>('/api/admin/ops/backups', { method: 'POST' }),
+  backupUrl: (name: string) => BASE + '/api/admin/ops/backups/' + encodeURIComponent(name) + '/download?tk=' + encodeURIComponent(getToken() || ''),
+  logDownloadUrl: (params: { date: string; hour?: number | null; level?: string; module?: string; q?: string }) => {
+    const qs = new URLSearchParams({ date: params.date });
+    if (params.hour != null) qs.set('hour', String(params.hour));
+    if (params.level) qs.set('level', params.level);
+    if (params.module) qs.set('module', params.module);
+    if (params.q) qs.set('q', params.q);
+    return BASE + '/api/admin/ops/logs/download?' + qs.toString() + '&tk=' + encodeURIComponent(getToken() || '');
+  },
   users: (params: { page: number; size: number; q?: string }) => {
     const qs = new URLSearchParams({ page: String(params.page), size: String(params.size) });
     if (params.q) qs.set('q', params.q);

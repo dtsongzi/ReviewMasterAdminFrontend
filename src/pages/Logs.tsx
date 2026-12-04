@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { adminApi } from '../api';
-import type { LogsResult } from '../api';
+import type { LogSummary, LogsResult } from '../api';
 import { Empty, ErrorMsg, Panel } from '../components/ui';
 import { fmtInt } from '../format';
 
@@ -34,6 +34,7 @@ export function Logs() {
   const [limit, setLimit] = useState(200);
   const [auto, setAuto] = useState(false);
   const [data, setData] = useState<LogsResult | null>(null);
+  const [summary, setSummary] = useState<LogSummary | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -50,16 +51,21 @@ export function Logs() {
     setLoading(true);
     setError('');
     try {
-      const r = await adminApi.logs({
-        date,
-        hour: hour === '' ? null : hour,
-        level: level || undefined,
-        module: module.trim() || undefined,
-        q: q.trim() || undefined,
-        limit,
-      }, { signal: controller.signal });
+      const hourValue = hour === '' ? null : hour;
+      const [r, s] = await Promise.all([
+        adminApi.logs({
+          date,
+          hour: hourValue,
+          level: level || undefined,
+          module: module.trim() || undefined,
+          q: q.trim() || undefined,
+          limit,
+        }, { signal: controller.signal }),
+        adminApi.logSummary(date, hourValue).catch(() => null),
+      ]);
       if (id !== requestIdRef.current || controller.signal.aborted) return;
       setData(r);
+      setSummary(s);
     } catch (e) {
       // 被新查询取代/组件卸载导致的取消不是错误，不展示也不回写。
       if (id !== requestIdRef.current || controller.signal.aborted) return;
@@ -108,6 +114,10 @@ export function Logs() {
             <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} />
             每 10 秒自动刷新
           </label>
+          <a className="btn-ghost" href={adminApi.logDownloadUrl({
+            date, hour: hour === '' ? null : hour, level: level || undefined,
+            module: module.trim() || undefined, q: q.trim() || undefined,
+          })}>下载当前结果</a>
           <button className="btn-ghost" type="button" onClick={loadNow} disabled={loading}>
             {loading ? '查询中…' : '刷新'}
           </button>
@@ -144,6 +154,19 @@ export function Logs() {
           </label>
           <button className="btn-primary" type="submit" disabled={loading}>查询</button>
         </form>
+      </Panel>
+
+      <Panel title="日志摘要" extra={<span className="muted">采样 {fmtInt(summary ? summary.sampled : 0)} 条</span>}>
+        {!summary ? <div className="loading">加载中…</div> : !summary.available ? <Empty text={summary.message || '暂无日志'} /> : (
+          <table className="table">
+            <tbody>
+              <tr><th>匹配日志</th><td>{fmtInt(summary.total)}</td><th>ERROR</th><td>{fmtInt(summary.error)}</td><th>WARN</th><td>{fmtInt(summary.warn)}</td></tr>
+              <tr><th>高频模块</th><td colSpan={5}>
+                {summary.topModules.length === 0 ? '—' : summary.topModules.map((m) => `${m.module} (${m.count})`).join('、')}
+              </td></tr>
+            </tbody>
+          </table>
+        )}
       </Panel>
 
       <div className="log-meta">
