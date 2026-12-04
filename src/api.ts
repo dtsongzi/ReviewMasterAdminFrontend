@@ -145,6 +145,17 @@ export interface ModuleAccessResult {
   updatedAt: number | null; updatedBy: string | null; isDefault: boolean;
 }
 
+// 会员套餐档位：price / origin 单位为分；enabled=false 的档位仍保留给历史订单与兑换码。
+export interface MemberPlan {
+  id: string; name: string; days: number; price: number; origin: number;
+  tag: string; per: string; enabled: boolean;
+}
+export interface MemberPlansResult {
+  ok: boolean;
+  plans: MemberPlan[]; defaults: MemberPlan[]; maxPlans: number;
+  updatedAt: number | null; updatedBy: string | null; isDefault: boolean;
+}
+
 // ---------- 会员课程 ----------
 /** 数据源代理配置（管理员专属，后端 /api/config）。 */
 export interface DataConfig {
@@ -446,6 +457,15 @@ export const adminApi = {
     }),
   resetModuleAccess: () =>
     req<ModuleAccessResult>('/api/admin/module-access/reset', { method: 'POST', body: '{}' }),
+
+  // 会员套餐档位与价格（全站价格页、兑换码和支付宝下单共用同一份配置）
+  memberPlans: () => req<MemberPlansResult>('/api/admin/member-plans'),
+  saveMemberPlans: (plans: MemberPlan[]) =>
+    req<MemberPlansResult>('/api/admin/member-plans', {
+      method: 'PUT', body: JSON.stringify({ plans }),
+    }),
+  resetMemberPlans: () =>
+    req<MemberPlansResult>('/api/admin/member-plans/reset', { method: 'POST', body: '{}' }),
 
   // 线上日志查询：opts.signal 用于取消被新筛选条件取代的旧请求。
   logs: (params: { date: string; hour?: number | null; level?: string; module?: string; q?: string; limit?: number }, opts?: { signal?: AbortSignal }) => {

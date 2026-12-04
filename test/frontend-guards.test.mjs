@@ -83,3 +83,40 @@ test('首屏体积：图表页走动态 import，静态导入链不含 ECharts',
       `${file} 不应静态引用 EChart`);
   }
 });
+
+test('会员模块：侧栏为一级分组 + 三个子模块，旧路径重定向到子路由', () => {
+  const layout = read('src/components/Layout.tsx');
+  const app = read('src/App.tsx');
+  assert.match(layout, /label: '会员模块', children: \[/, '会员模块必须是带 children 的一级导航');
+  for (const label of ['会员模块权限', '会员套餐配置', '会员课程']) {
+    assert.match(layout, new RegExp(`label: '${label}'`), `缺少子模块 ${label}`);
+  }
+  assert.match(layout, /className="nav-group"/, '需要分组渲染');
+  assert.match(layout, /'nav-item nav-sub'/, '子项需单独样式');
+  for (const p of ['member/access', 'member/plans', 'member/courses']) {
+    assert.match(app, new RegExp(`path="${p}"`), `缺少路由 ${p}`);
+  }
+  assert.match(app, /path="modules" element=\{<Navigate to="\/member\/access" replace \/>\}/);
+  assert.match(app, /path="courses" element=\{<Navigate to="\/member\/courses" replace \/>\}/);
+});
+
+test('套餐配置页：API 走后台令牌，金额以元输入、保存前本地校验且不引入 EChart', () => {
+  const page = read('src/pages/MemberPlans.tsx');
+  const api = read('src/api.ts');
+  assert.match(page, /adminApi\.memberPlans\(\)/);
+  assert.match(page, /adminApi\.saveMemberPlans\(form\.map\(fromDraft\)\)/);
+  assert.match(page, /adminApi\.resetMemberPlans\(\)/);
+  assert.match(page, /function validate\(/, '保存前必须有前端校验');
+  assert.match(page, /window\.confirm\('保存后立即作用于全站价格页/, '配置变更需二次确认');
+  assert.ok(!/from '\.\/components\/EChart'|from '\.\.\/components\/EChart'/.test(page));
+  assert.match(api, /saveMemberPlans: \(plans: MemberPlan\[\]\)/);
+  assert.match(api, /req<MemberPlansResult>\('\/api\/admin\/member-plans'\)/);
+});
+
+test('兑换码档位来自后台套餐配置，不再硬编码三档', () => {
+  const users = read('src/pages/Users.tsx');
+  assert.match(users, /adminApi\.memberPlans\(\)/);
+  assert.match(users, /planOptions\.map\(\(p\) =>/);
+  assert.ok(!/<option value="quarter">季卡/.test(users), '不得再写死季卡档位');
+  assert.match(users, /if \(!plan\) \{ setCodeError\('请先配置并启用至少一个会员套餐'\)/);
+});

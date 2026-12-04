@@ -1,12 +1,20 @@
-import { NavLink, Outlet } from 'react-router-dom';
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth';
 
-const NAV: Array<{ to: string; label: string; end?: boolean; superOnly?: boolean }> = [
+type NavItem = {
+  to: string; label: string; end?: boolean; superOnly?: boolean; children?: NavItem[];
+};
+
+// 会员相关的三个功能收拢为一个一级模块；旧路由 /modules、/courses 在 App 里重定向到子路由。
+const NAV: NavItem[] = [
   { to: '/', label: '数据概览', end: true },
   { to: '/users', label: '用户管理' },
   { to: '/business', label: '业务指标' },
-  { to: '/modules', label: '会员模块权限' },
-  { to: '/courses', label: '会员课程' },
+  { to: '/member', label: '会员模块', children: [
+    { to: '/member/access', label: '会员模块权限' },
+    { to: '/member/plans', label: '会员套餐配置' },
+    { to: '/member/courses', label: '会员课程' },
+  ] },
   { to: '/payments', label: '支付订单' },
   { to: '/monitor', label: '运维监控' },
   { to: '/data-config', label: '数据源设置' },
@@ -17,7 +25,11 @@ const NAV: Array<{ to: string; label: string; end?: boolean; superOnly?: boolean
 
 export function Layout() {
   const { username, superAdmin, signOut } = useAuth();
-  const visibleNav = NAV.filter((n) => !n.superOnly || superAdmin);
+  const location = useLocation();
+  const visibleNav = NAV
+    .filter((n) => !n.superOnly || superAdmin)
+    .map((n) => (n.children ? { ...n, children: n.children.filter((c) => !c.superOnly || superAdmin) } : n));
+
   return (
     <div className="layout">
       <aside className="side">
@@ -30,9 +42,24 @@ export function Layout() {
         </div>
         <nav className="nav">
           {visibleNav.map((n) => (
-            <NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => 'nav-item' + (isActive ? ' active' : '')}>
-              {n.label}
-            </NavLink>
+            n.children && n.children.length ? (
+              <div className="nav-group" key={n.to}>
+                <div className={'nav-group-label' + (location.pathname.startsWith(n.to + '/') ? ' active' : '')}>
+                  {n.label}
+                </div>
+                <div className="nav-children">
+                  {n.children.map((c) => (
+                    <NavLink key={c.to} to={c.to} className={({ isActive }) => 'nav-item nav-sub' + (isActive ? ' active' : '')}>
+                      {c.label}
+                    </NavLink>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => 'nav-item' + (isActive ? ' active' : '')}>
+                {n.label}
+              </NavLink>
+            )
           ))}
         </nav>
         <div className="side-foot">数据来自埋点系统 · 仅内部使用</div>

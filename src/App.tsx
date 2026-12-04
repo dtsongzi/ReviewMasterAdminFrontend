@@ -7,6 +7,7 @@ import { Login } from './pages/Login';
 import { Users } from './pages/Users';
 import { Logs } from './pages/Logs';
 import { ModuleAccess } from './pages/ModuleAccess';
+import { MemberPlans } from './pages/MemberPlans';
 import { Courses } from './pages/Courses';
 import { DataConfigPage } from './pages/DataConfig';
 import { Admins } from './pages/Admins';
@@ -43,8 +44,13 @@ export function App() {
                 <Route index element={<Dashboard />} />
                 <Route path="users" element={<Users />} />
                 <Route path="business" element={<Business />} />
-                <Route path="modules" element={<ModuleAccess />} />
-                <Route path="courses" element={<Courses />} />
+                {/* 会员模块：三个子模块统一挂在 /member 下；旧路径保留重定向，避免收藏夹失效 */}
+                <Route path="modules" element={<Navigate to="/member/access" replace />} />
+                <Route path="courses" element={<Navigate to="/member/courses" replace />} />
+                <Route path="member" element={<Navigate to="/member/access" replace />} />
+                <Route path="member/access" element={<ModuleAccess />} />
+                <Route path="member/plans" element={<MemberPlans />} />
+                <Route path="member/courses" element={<Courses />} />
                 <Route path="payments" element={<Payments />} />
                 <Route path="monitor" element={<Monitor />} />
                 <Route path="data-config" element={<DataConfigPage />} />

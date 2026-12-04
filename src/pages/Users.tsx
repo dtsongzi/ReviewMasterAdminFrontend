@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { adminApi } from '../api';
-import type { BatchCodesResult, CodesResult, MemberCode, UserRow, UsersResult } from '../api';
+import type { BatchCodesResult, CodesResult, MemberCode, MemberPlan, UserRow, UsersResult } from '../api';
 import { Empty, ErrorMsg, Panel } from '../components/ui';
 import { fmtDate, fmtDateTime, fmtInt } from '../format';
 import { useAuth } from '../auth';
@@ -48,6 +48,7 @@ export function Users() {
   const [codeVer, setCodeVer] = useState(0);
   const [codeError, setCodeError] = useState('');
   const [plan, setPlan] = useState('month');
+  const [planOptions, setPlanOptions] = useState<MemberPlan[]>([]);
   const [count, setCount] = useState(5);
   const [note, setNote] = useState('');
   const [generating, setGenerating] = useState(false);
@@ -80,6 +81,20 @@ export function Users() {
       .catch((e) => { if (alive) setCodeError(e instanceof Error ? e.message : String(e)); });
     return () => { alive = false; };
   }, [codeStatus, codeQ, codePage, codeSize, codeVer]);
+
+  // 兑换码档位来自后台套餐配置，不再硬编码 month/quarter/year；停用档位不可选。
+  useEffect(() => {
+    let alive = true;
+    adminApi.memberPlans()
+      .then((r) => {
+        if (!alive) return;
+        const opts = r.plans.filter((p) => p.enabled);
+        setPlanOptions(opts);
+        setPlan((prev) => (opts.some((p) => p.id === prev) ? prev : (opts[0]?.id || '')));
+      })
+      .catch((e: unknown) => { if (alive) setCodeError(e instanceof Error ? e.message : String(e)); });
+    return () => { alive = false; };
+  }, []);
 
   useEffect(() => {
     setSelected(new Set());
@@ -140,6 +155,7 @@ export function Users() {
 
   async function generate(e: FormEvent) {
     e.preventDefault();
+    if (!plan) { setCodeError('请先配置并启用至少一个会员套餐'); return; }
     setGenerating(true);
     setCodeError('');
     try {
@@ -327,10 +343,14 @@ export function Users() {
         <form className="inline-form" onSubmit={generate}>
           <label>
             套餐
-            <select value={plan} onChange={(e) => setPlan(e.target.value)}>
-              <option value="month">月卡（30 天）</option>
-              <option value="quarter">季卡（90 天）</option>
-              <option value="year">年卡（365 天）</option>
+            <select value={plan} onChange={(e) => setPlan(e.target.value)} disabled={!planOptions.length}>
+              {planOptions.length
+                ? planOptions.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}（{p.days} 天 · ¥{(p.price / 100).toFixed(2)}）
+                  </option>
+                ))
+                : <option value="">套餐配置加载失败</option>}
             </select>
           </label>
           <label>

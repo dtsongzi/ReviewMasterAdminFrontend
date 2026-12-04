@@ -38,6 +38,12 @@ button { font-family: inherit; }
 }
 .nav-item:hover { background: rgba(148, 163, 184, .12); color: #fff; }
 .nav-item.active { background: rgba(99, 102, 241, .22); color: #fff; }
+/* 会员模块：一级分组标题 + 缩进子项 */
+.nav-group { display: flex; flex-direction: column; gap: 2px; }
+.nav-group-label { padding: 10px 14px 4px; font-size: 12px; letter-spacing: .06em; color: #94a3b8; }
+.nav-group-label.active { color: #fff; }
+.nav-children { display: flex; flex-direction: column; gap: 2px; padding-left: 10px; }
+.nav-sub { padding: 8px 12px; font-size: 13px; }
 .side-foot { margin-top: auto; font-size: 11px; color: #64748b; padding: 10px 8px 0; }
 
 .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -128,7 +134,11 @@ button { font-family: inherit; }
   .layout { flex-direction: column; }
   .side { width: auto; flex: none; height: auto; position: static; flex-direction: row; align-items: center; gap: 12px; overflow-x: auto; }
   .brand { padding: 0 8px 0 0; }
-  .nav { flex-direction: row; }
+  .nav { flex-direction: row; align-items: center; }
+  .nav-group { flex-direction: row; align-items: center; gap: 4px; }
+  .nav-group-label { padding: 10px 8px; white-space: nowrap; }
+  .nav-children { flex-direction: row; padding-left: 0; }
+  .nav-sub { white-space: nowrap; }
   .side-foot { display: none; }
   .content { padding: 16px; }
 }
@@ -377,3 +387,19 @@ button { font-family: inherit; }
 .ma-form .fld-hint-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .ma-form .fld-inline { flex-direction: row; align-items: center; gap: 8px; font-weight: 500; }
 .ma-form .fld-inline input { width: 15px; height: 15px; accent-color: var(--accent); cursor: pointer; }
+
+/* 会员套餐配置：横向可编辑表格 */
+.mp-table { min-width: 1120px; }
+.mp-table td { padding: 8px 8px; vertical-align: middle; }
+.mp-table input[type='checkbox'] { width: 15px; height: 15px; accent-color: var(--accent); cursor: pointer; }
+.mp-table .rc-inp { width: 100%; box-sizing: border-box; padding: 6px 8px; font-size: 12.5px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--text); font-family: inherit; }
+.mp-table .rc-inp:focus { outline: none; border-color: var(--accent); }
+.mp-table .mp-id { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; min-width: 92px; }
+.mp-table .mp-name { min-width: 78px; }
+.mp-table .mp-num { min-width: 86px; }
+.mp-table .mp-tag { min-width: 72px; }
+.mp-table .mp-per { min-width: 120px; }
+.mp-table .mp-order { white-space: nowrap; }
+.mp-table .mp-order .btn-sm { padding: 3px 7px; }
+.mp-footer { display: flex; align-items: center; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
+.mp-help { margin: 0; padding-left: 20px; color: #475569; font-size: 13px; line-height: 1.9; }
