@@ -10,8 +10,13 @@ type DraftPlan = Omit<MemberPlan, 'price' | 'origin'> & { priceYuan: string; ori
 const ID_RE = /^[a-z][a-z0-9_-]{0,15}$/;
 const RESERVED_IDS = new Set(['free', 'trial', 'pro', 'vip']);
 
+/** 分 -> 元：整数不带小数，非整数保留两位（1 分显示 0.01）。 */
+function yuan(fen: number): string {
+  const v = (Number(fen) || 0) / 100;
+  return Number.isInteger(v) ? String(v) : v.toFixed(2);
+}
+
 function toDraft(p: MemberPlan): DraftPlan {
-  const yuan = (fen: number) => (fen / 100).toFixed(2);
   return { ...p, priceYuan: yuan(p.price), originYuan: yuan(p.origin) };
 }
 function fromDraft(p: DraftPlan): MemberPlan {
@@ -101,7 +106,7 @@ export function MemberPlans() {
     let n = 1;
     while (used.has('plan' + n)) n += 1;
     setForm((prev) => [...prev, {
-      id: 'plan' + n, name: '新套餐', days: 30, priceYuan: '9.90', originYuan: '0.00',
+      id: 'plan' + n, name: '新套餐', days: 30, priceYuan: '9.9', originYuan: '0',
       tag: '', per: '', enabled: true,
     }]);
     setNotice('');
@@ -162,13 +167,16 @@ export function MemberPlans() {
       </div>
 
       <ErrorMsg msg={error} />
+      {meta?.issues?.length ? (
+        <div className="ma-notice">配置中有 {meta.issues.length} 处异常档位已被跳过：{meta.issues.join('；')}</div>
+      ) : null}
       {notice ? <div className="ma-notice ok">{notice}</div> : null}
 
       <div className="kpi-grid">
         <Kpi label="档位总数" value={fmtInt(form.length)} sub={`最多 ${maxPlans} 档`} />
         <Kpi label="已启用" value={fmtInt(enabled.length)} sub="价格页可见档位" />
-        <Kpi label="最低售价" value={`¥${lowest.toFixed(2)}`} sub="按启用档位计算" />
-        <Kpi label="最高售价" value={`¥${highest.toFixed(2)}`} sub={meta?.updatedAt ? `更新于 ${fmtDateTime(meta.updatedAt)}` : '尚无更新记录'} />
+        <Kpi label="最低售价" value={`¥${yuan(Math.round(lowest * 100))}`} sub="按启用档位计算" />
+        <Kpi label="最高售价" value={`¥${yuan(Math.round(highest * 100))}`} sub={meta?.updatedAt ? `更新于 ${fmtDateTime(meta.updatedAt)}` : '尚无更新记录'} />
       </div>
 
       <Panel

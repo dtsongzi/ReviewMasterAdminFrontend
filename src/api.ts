@@ -154,6 +154,7 @@ export interface MemberPlansResult {
   ok: boolean;
   plans: MemberPlan[]; defaults: MemberPlan[]; maxPlans: number;
   updatedAt: number | null; updatedBy: string | null; isDefault: boolean;
+  issues?: string[];
 }
 
 // ---------- 会员课程 ----------
