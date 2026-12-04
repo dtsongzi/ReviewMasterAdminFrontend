@@ -11,7 +11,7 @@ const ID_RE = /^[a-z][a-z0-9_-]{0,15}$/;
 const RESERVED_IDS = new Set(['free', 'trial', 'pro', 'vip']);
 
 function toDraft(p: MemberPlan): DraftPlan {
-  const yuan = (fen: number) => (fen / 100).toFixed(fen % 100 === 0 ? 0 : 2);
+  const yuan = (fen: number) => (fen / 100).toFixed(2);
   return { ...p, priceYuan: yuan(p.price), originYuan: yuan(p.origin) };
 }
 function fromDraft(p: DraftPlan): MemberPlan {
@@ -101,7 +101,7 @@ export function MemberPlans() {
     let n = 1;
     while (used.has('plan' + n)) n += 1;
     setForm((prev) => [...prev, {
-      id: 'plan' + n, name: '新套餐', days: 30, priceYuan: '9.9', originYuan: '0',
+      id: 'plan' + n, name: '新套餐', days: 30, priceYuan: '9.90', originYuan: '0.00',
       tag: '', per: '', enabled: true,
     }]);
     setNotice('');
@@ -196,7 +196,7 @@ export function MemberPlans() {
                   <td><input className="rc-inp mp-num" type="number" min="0.01" step="0.01" value={p.priceYuan} onChange={(e) => patch(i, { priceYuan: e.target.value })} /></td>
                   <td><input className="rc-inp mp-num" type="number" min="0" step="0.01" value={p.originYuan} onChange={(e) => patch(i, { originYuan: e.target.value })} placeholder="0" /></td>
                   <td><input className="rc-inp mp-tag" value={p.tag} maxLength={20} onChange={(e) => patch(i, { tag: e.target.value })} placeholder="最划算" /></td>
-                  <td><input className="rc-inp mp-per" value={p.per} maxLength={40} onChange={(e) => patch(i, { per: e.target.value })} placeholder="约 ¥16.6/月" /></td>
+                  <td><input className="rc-inp mp-per" value={p.per} maxLength={40} onChange={(e) => patch(i, { per: e.target.value })} placeholder="约 ¥16.35/月" /></td>
                   <td><input type="checkbox" checked={p.enabled} onChange={(e) => patch(i, { enabled: e.target.checked })} aria-label={`启用 ${p.name || p.id}`} /></td>
                   <td><button className="btn-danger btn-sm" disabled={form.length <= 1} onClick={() => remove(i)}>删除</button></td>
                 </tr>
