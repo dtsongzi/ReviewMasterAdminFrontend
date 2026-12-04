@@ -8,6 +8,7 @@ const NAV: Array<{ to: string; label: string; end?: boolean; superOnly?: boolean
   { to: '/modules', label: '会员模块权限' },
   { to: '/courses', label: '会员课程' },
   { to: '/payments', label: '支付订单' },
+  { to: '/monitor', label: '运维监控' },
   { to: '/data-config', label: '数据源设置' },
   { to: '/performance', label: '性能指标' },
   { to: '/logs', label: '日志查询' },

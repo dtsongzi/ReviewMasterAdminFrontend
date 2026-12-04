@@ -278,6 +278,23 @@ export interface AuditRow {
   detail: string | null;
 }
 
+export interface MonitorAlert {
+  level: 'critical' | 'warn' | 'info';
+  text: string;
+}
+export interface MonitorResult {
+  generatedAt: number;
+  health: { db: 'ok' | 'error'; env: string; build: string; uptime: number };
+  channels: { email: boolean; alipay: boolean };
+  totals: { users: number; members: number; bannedUsers: number; orders: number; paidOrders: number };
+  today: {
+    newUsers: number; activeUsers: number; events: number; conversions: number; errors: number;
+    paidOrders: number; paidAmountFen: number; refundedAmountFen: number;
+  };
+  recent: { audit24h: number; stalePendingOrders: number };
+  alerts: MonitorAlert[];
+}
+
 export const adminApi = {
   payments: (params: { limit?: number; offset?: number; status?: string } = {}) => {
     const qs = new URLSearchParams();
@@ -317,6 +334,7 @@ export const adminApi = {
   deleteAdmin: (id: string) =>
     req<{ ok: boolean; username: string }>('/api/admin/admins/' + encodeURIComponent(id), { method: 'DELETE' }),
   overview: (days: number) => req<Overview>('/api/admin/overview?days=' + days),
+  monitor: () => req<MonitorResult>('/api/admin/monitor'),
   users: (params: { page: number; size: number; q?: string }) => {
     const qs = new URLSearchParams({ page: String(params.page), size: String(params.size) });
     if (params.q) qs.set('q', params.q);

@@ -204,6 +204,12 @@ button { font-family: inherit; }
 .ma-notice { border-radius: 8px; padding: 10px 14px; font-size: 13px; margin-bottom: 16px; line-height: 1.7; }
 .ma-notice.ok { background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; }
 .ma-notice.warn { background: #fffbeb; border: 1px solid #fde68a; color: #92400e; }
+.monitor-alerts { display: grid; gap: 8px; }
+.monitor-alert { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line); background: #f8fafc; font-size: 13px; line-height: 1.5; }
+.monitor-alert.critical { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+.monitor-alert.warn { background: #fffbeb; border-color: #fde68a; color: #92400e; }
+.monitor-alert.info { background: #eff6ff; border-color: #bfdbfe; color: #1e40af; }
+.monitor-alert__level { flex: none; font-weight: 700; }
 .ma-notice ul { margin: 6px 0 0; padding-left: 20px; }
 .ma-group { margin-bottom: 18px; }
 .ma-group:last-child { margin-bottom: 0; }
