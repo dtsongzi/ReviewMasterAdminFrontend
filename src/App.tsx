@@ -5,6 +5,7 @@ import { Layout } from './components/Layout';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Login } from './pages/Login';
 import { Users } from './pages/Users';
+import { DeletedAccounts } from './pages/DeletedAccounts';
 import { Logs } from './pages/Logs';
 import { ModuleAccess } from './pages/ModuleAccess';
 import { MemberPlans } from './pages/MemberPlans';
@@ -43,6 +44,7 @@ export function App() {
               <Route element={<Guard />}>
                 <Route index element={<Dashboard />} />
                 <Route path="users" element={<Users />} />
+                <Route path="users/deleted" element={<DeletedAccounts />} />
                 <Route path="business" element={<Business />} />
                 {/* 会员模块：三个子模块统一挂在 /member 下；旧路径保留重定向，避免收藏夹失效 */}
                 <Route path="modules" element={<Navigate to="/member/access" replace />} />

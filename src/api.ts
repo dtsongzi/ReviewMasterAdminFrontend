@@ -63,6 +63,15 @@ export interface UserRow {
 }
 export interface UsersResult { items: UserRow[]; total: number; page: number; size: number; }
 
+// 已注销账号留档：注销前的账号快照，不含密码/令牌。
+export interface DeletedAccountRow {
+  id: number; user_id: string; email: string; plan: string;
+  via: string | null; created_at: number | null; deleted_at: number; reason: string;
+}
+export interface DeletedAccountsResult {
+  items: DeletedAccountRow[]; total: number; page: number; size: number;
+}
+
 export interface MemberCode {
   code: string; plan: string; days: number; note: string | null;
   createdAt: number;
@@ -395,6 +404,11 @@ export const adminApi = {
     const qs = new URLSearchParams({ page: String(params.page), size: String(params.size) });
     if (params.q) qs.set('q', params.q);
     return req<UsersResult>('/api/admin/users?' + qs.toString());
+  },
+  deletedAccounts: (params: { page: number; size: number; q?: string }) => {
+    const qs = new URLSearchParams({ page: String(params.page), size: String(params.size) });
+    if (params.q) qs.set('q', params.q);
+    return req<DeletedAccountsResult>('/api/admin/deleted-accounts?' + qs.toString());
   },
   business: (days: number) => req<BusinessResult>('/api/admin/metrics/business?days=' + days),
   performance: (days: number, page = '') =>
