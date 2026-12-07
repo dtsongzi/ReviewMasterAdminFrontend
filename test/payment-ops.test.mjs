@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 
-test('后台 API：覆盖渠道状态、链路追踪、异常列表、退款流水与退款接口', () => {
+test('后台 API：覆盖渠道状态、链路追踪、异常列表、退款流水与退款审核接口', () => {
   const api = read('src/api.ts');
   for (const p of [
     '/api/admin/payments/channels',
@@ -15,25 +15,34 @@ test('后台 API：覆盖渠道状态、链路追踪、异常列表、退款流�
     '/api/admin/payments/refunds',
     '/api/admin/payments/refund',
     '/api/admin/payments/refund/confirm',
+    '/api/admin/refund-requests?',
+    '/api/admin/refund-requests/${id}/approve',
+    '/api/admin/refund-requests/${id}/reject',
     "/api/admin/payments/' + encodeURIComponent(outTradeNo) + '/trace"
   ]) {
     assert.ok(api.includes(p), '缺少接口：' + p);
   }
+  assert.match(api, /interface RefundRequestRow/);
   assert.match(api, /interface PaymentDiagnosis/);
   assert.match(api, /interface PaymentTraceResult/);
   assert.match(api, /channel\?: 'alipay' \| 'wechat'/, '订单类型必须带渠道');
 });
 
-test('支付订单页：渠道筛选、渠道状态、追踪弹窗与退款原因', () => {
+test('支付订单页：渠道筛选、退款审核、追踪弹窗与失败退款核实', () => {
   const page = read('src/pages/Payments.tsx');
   assert.match(page, /adminApi\.paymentChannels\(\)/);
   assert.match(page, /adminApi\.paymentTrace\(no\)/);
   assert.match(page, /adminApi\.paymentEvents\(\{ result: 'fail'/);
+  assert.match(page, /adminApi\.refundRequests\(\{ status: requestFilter/);
+  assert.match(page, /adminApi\.approveRefundRequest\(approveFor\.id, fee, approveReason\)/);
+  assert.match(page, /adminApi\.rejectRefundRequest\(rejectFor\.id/);
+  assert.match(page, /审核通过并退款/);
+  assert.match(page, /拒绝退款申请/);
+  assert.match(page, /退款申请（\{trace\.requests\.length\}）/);
+  assert.ok(!page.includes('adminApi.refundPayment'), '页面不得保留绕过审核的直接退款按钮');
   assert.match(page, /诊断建议/);
   assert.match(page, /事件时间线/);
   assert.match(page, /退款流水/);
-  assert.match(page, /refundReason/);
-  assert.match(page, /remainingFen/);
   assert.match(page, /adminApi\.confirmRefund\(no, outRequestNo\)/, '历史失败退款必须可按原单号核实，不能重新退款');
   assert.match(page, /核实并修正/);
   assert.match(page, /Number\.isInteger\(n\)/, '金额格式应统一走 yuan()，整数不带小数');

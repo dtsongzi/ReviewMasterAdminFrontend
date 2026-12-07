@@ -1,12 +1,16 @@
 import { useEffect, useState } from 'react';
 import {
   adminApi, type PaymentEvent, type PaymentOrderRow, type PaymentTraceResult, type AuditRow,
+  type RefundRequestRow,
 } from '../api';
 
 const STATUS_LABEL: Record<string, string> = {
   pending: '待支付', paid: '已支付', closed: '已关闭', refunded: '已退款',
 };
 const CHANNEL_LABEL: Record<string, string> = { alipay: '支付宝', wechat: '微信支付' };
+const REQUEST_LABEL: Record<string, string> = {
+  pending: '待审核', approved: '已退款', rejected: '已拒绝', failed: '退款失败',
+};
 
 function yuan(fen: number): string {
   const n = (Number(fen) || 0) / 100;
@@ -20,6 +24,8 @@ function time(ts: number): string {
 export function Payments() {
   const [orders, setOrders] = useState<PaymentOrderRow[]>([]);
   const [audit, setAudit] = useState<AuditRow[]>([]);
+  const [requests, setRequests] = useState<RefundRequestRow[]>([]);
+  const [requestFilter, setRequestFilter] = useState('pending');
   const [failures, setFailures] = useState<PaymentEvent[]>([]);
   const [channels, setChannels] = useState<{ alipay: boolean; wechat: boolean }>({ alipay: false, wechat: false });
   const [status, setStatus] = useState('');
@@ -27,22 +33,26 @@ export function Payments() {
   const [msg, setMsg] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [refundFor, setRefundFor] = useState<PaymentOrderRow | null>(null);
-  const [refundFee, setRefundFee] = useState('');
-  const [refundReason, setRefundReason] = useState('');
+  const [approveFor, setApproveFor] = useState<RefundRequestRow | null>(null);
+  const [approveFee, setApproveFee] = useState('');
+  const [approveReason, setApproveReason] = useState('');
+  const [rejectFor, setRejectFor] = useState<RefundRequestRow | null>(null);
+  const [rejectReason, setRejectReason] = useState('');
   const [traceNo, setTraceNo] = useState('');
   const [trace, setTrace] = useState<PaymentTraceResult | null>(null);
 
   async function load() {
     try {
-      const [list, logs, events, ch] = await Promise.all([
+      const [list, logs, reqs, events, ch] = await Promise.all([
         adminApi.payments({ limit: 100, status, channel }),
         adminApi.audit(50),
+        adminApi.refundRequests({ status: requestFilter, limit: 100 }),
         adminApi.paymentEvents({ result: 'fail', limit: 50 }),
         adminApi.paymentChannels(),
       ]);
       setOrders(list.items);
       setAudit(logs.items);
+      setRequests(reqs.items);
       setFailures(events.items);
       setChannels(ch);
     } catch (e) {
@@ -50,7 +60,7 @@ export function Payments() {
     }
   }
 
-  useEffect(() => { void load(); }, [status, channel]);
+  useEffect(() => { void load(); }, [status, channel, requestFilter]);
 
   async function openTrace(no: string) {
     setError(''); setTraceNo(no); setTrace(null);
@@ -84,18 +94,41 @@ export function Payments() {
     } finally { setBusy(false); }
   }
 
-  async function submitRefund() {
-    if (!refundFor) return;
+  /** 审核通过：只有这里会触发真实退款；金额默认取申请快照，可由管理员调低。 */
+  async function approveRefund() {
+    if (!approveFor) return;
     setBusy(true); setError(''); setMsg('');
     try {
-      const fee = Math.round(Number(refundFee) * 100);
-      const r = await adminApi.refundPayment(refundFor.out_trade_no, fee, refundReason);
-      setRefundFor(null); setRefundFee(''); setRefundReason('');
-      setMsg(`退款成功：${yuan(r.refundFee)}，退款单号 ${r.outRequestNo}，该订单剩余可退 ${yuan(r.remainingFen)}`);
+      const fee = Math.round(Number(approveFee) * 100);
+      const r = await adminApi.approveRefundRequest(approveFor.id, fee, approveReason);
+      setApproveFor(null); setApproveFee(''); setApproveReason('');
+      setMsg(`审核通过并退款：${yuan(r.refundFee)}，退款单号 ${r.outRequestNo}`);
+      if (traceNo === approveFor.out_trade_no) setTrace(await adminApi.paymentTrace(approveFor.out_trade_no));
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : '退款失败');
+      setError(e instanceof Error ? e.message : '审核退款失败');
     } finally { setBusy(false); }
+  }
+
+  async function rejectRefund() {
+    if (!rejectFor) return;
+    setBusy(true); setError(''); setMsg('');
+    try {
+      const r = await adminApi.rejectRefundRequest(rejectFor.id, rejectReason || '管理员拒绝');
+      setRejectFor(null); setRejectReason('');
+      setMsg(`已拒绝退款申请 #${r.requestId}，未执行退款`);
+      if (traceNo === rejectFor.out_trade_no) setTrace(await adminApi.paymentTrace(rejectFor.out_trade_no));
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '拒绝申请失败');
+    } finally { setBusy(false); }
+  }
+
+  function openApprove(r: RefundRequestRow) {
+    setApproveFor(r);
+    setApproveFee((r.amount_fen / 100).toFixed(2));
+    setApproveReason(r.reason || '');
+    setError(''); setMsg('');
   }
 
   return (
@@ -141,14 +174,58 @@ export function Payments() {
         </div>
       ) : null}
 
+      <div className="panel">
+        <div className="page-head">
+          <h2>退款审核（{requests.length}）</h2>
+          <select value={requestFilter} onChange={(e) => setRequestFilter(e.target.value)} aria-label="退款申请状态筛选">
+            <option value="pending">待审核</option>
+            <option value="failed">退款失败</option>
+            <option value="approved">已退款</option>
+            <option value="rejected">已拒绝</option>
+            <option value="">全部申请</option>
+          </select>
+        </div>
+        <table className="table">
+          <thead>
+            <tr><th>申请</th><th>订单号</th><th>用户</th><th>渠道</th><th>申请金额</th><th>原因</th><th>状态</th><th>操作</th></tr>
+          </thead>
+          <tbody>
+            {requests.map((r) => (
+              <tr key={r.id}>
+                <td>#{r.id}<br /><small className="muted">{time(r.ts)}</small></td>
+                <td><button type="button" className="link-btn" onClick={() => void openTrace(r.out_trade_no)}>{r.out_trade_no}</button></td>
+                <td>{r.user_id}</td>
+                <td>{CHANNEL_LABEL[r.channel] || r.channel}</td>
+                <td>{yuan(r.amount_fen)}</td>
+                <td>{r.reason || '—'}</td>
+                <td>{REQUEST_LABEL[r.status] || r.status}{r.review_note ? <small className="muted"><br />{r.review_note}</small> : null}</td>
+                <td className="row-actions">
+                  {r.status === 'pending' || r.status === 'failed' ? (
+                    <>
+                      <button type="button" onClick={() => openApprove(r)} disabled={busy}>
+                        {r.status === 'failed' ? '重试退款' : '审核通过'}
+                      </button>
+                      {r.status === 'pending' ? (
+                        <button type="button" onClick={() => { setRejectFor(r); setRejectReason(''); }} disabled={busy}>拒绝</button>
+                      ) : null}
+                    </>
+                  ) : <span className="muted">{r.reviewer || '—'}</span>}
+                </td>
+              </tr>
+            ))}
+            {!requests.length ? <tr><td colSpan={8}>暂无{REQUEST_LABEL[requestFilter] || ''}退款申请</td></tr> : null}
+          </tbody>
+        </table>
+        <p className="storage-hint">用户只能提交申请；只有点击「审核通过」才会调用支付渠道退款，拒绝与审核期间均不改变订单和会员状态。</p>
+      </div>
+
       <table className="table">
         <thead>
           <tr><th>订单号</th><th>渠道</th><th>用户</th><th>套餐</th><th>金额</th><th>状态</th><th>创建时间</th><th>操作</th></tr>
         </thead>
         <tbody>
           {orders.map((o) => {
-            const remaining = o.amount_fen - (o.refund_fee || 0);
-            const canRefund = ['paid', 'refunded'].includes(o.status) && remaining > 0;
+            const pending = requests.find((r) => r.out_trade_no === o.out_trade_no && r.status === 'pending');
             return (
               <tr key={o.out_trade_no}>
                 <td><button type="button" className="link-btn" onClick={() => void openTrace(o.out_trade_no)}>{o.out_trade_no}</button></td>
@@ -159,13 +236,7 @@ export function Payments() {
                 <td>{STATUS_LABEL[o.status] || o.status}</td>
                 <td>{time(o.created_at)}</td>
                 <td className="row-actions">
-                  {canRefund ? (
-                    <button type="button" onClick={() => {
-                      setRefundFor(o);
-                      setRefundFee((remaining / 100).toFixed(2));
-                      setRefundReason('');
-                    }} disabled={busy}>退款</button>
-                  ) : '—'}
+                  {pending ? <span className="muted">审核中</span> : null}
                   <button type="button" onClick={() => void openTrace(o.out_trade_no)} disabled={busy}>追踪</button>
                 </td>
               </tr>
@@ -175,25 +246,46 @@ export function Payments() {
         </tbody>
       </table>
 
-      {refundFor ? (
-        <div className="modal-mask" onClick={() => setRefundFor(null)}>
+      {approveFor ? (
+        <div className="modal-mask" onClick={() => setApproveFor(null)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-h"><h3>退款确认</h3></div>
+            <div className="modal-h"><h3>审核通过并退款</h3></div>
             <div className="modal-b">
-              <p>订单 {refundFor.out_trade_no}（{CHANNEL_LABEL[refundFor.channel || 'alipay']}）</p>
-              <p>可退 {yuan(refundFor.amount_fen - (refundFor.refund_fee || 0))}，原订单 {yuan(refundFor.amount_fen)}</p>
-              <label className="fld">本次退款金额（元）
-                <input type="number" step="0.01" min="0.01" value={refundFee} onChange={(e) => setRefundFee(e.target.value)} />
+              <p>申请 #{approveFor.id} · 订单 {approveFor.out_trade_no}（{CHANNEL_LABEL[approveFor.channel]}）</p>
+              <p>用户申请 {yuan(approveFor.amount_fen)}，原因：{approveFor.reason || '—'}</p>
+              <label className="fld">实际退款金额（元）
+                <input type="number" step="0.01" min="0.01" max={approveFor.amount_fen / 100}
+                  value={approveFee} onChange={(e) => setApproveFee(e.target.value)} />
               </label>
-              <label className="fld">退款原因
-                <input type="text" maxLength={200} value={refundReason} placeholder="用户申请退款"
-                  onChange={(e) => setRefundReason(e.target.value)} />
+              <label className="fld">审核备注
+                <input type="text" maxLength={200} value={approveReason}
+                  onChange={(e) => setApproveReason(e.target.value)} />
               </label>
-              <p className="storage-hint">部分退款后订单仍为已支付，可继续退剩余金额；每次退款都有独立流水与审计。</p>
+              <p className="storage-hint">确认后将立即向{approveFor.channel === 'wechat' ? '微信支付' : '支付宝'}发起退款，并回收对应会员天数；请核对金额后再操作。</p>
             </div>
             <div className="modal-f">
-              <button type="button" onClick={submitRefund} disabled={busy}>确认退款</button>
-              <button type="button" onClick={() => setRefundFor(null)} disabled={busy}>取消</button>
+              <button type="button" onClick={() => void approveRefund()} disabled={busy}>确认审核通过</button>
+              <button type="button" onClick={() => setApproveFor(null)} disabled={busy}>取消</button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {rejectFor ? (
+        <div className="modal-mask" onClick={() => setRejectFor(null)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-h"><h3>拒绝退款申请</h3></div>
+            <div className="modal-b">
+              <p>申请 #{rejectFor.id} · 订单 {rejectFor.out_trade_no}</p>
+              <label className="fld">拒绝原因
+                <input type="text" maxLength={200} value={rejectReason} placeholder="例如：订单已过退款期限"
+                  onChange={(e) => setRejectReason(e.target.value)} />
+              </label>
+              <p className="storage-hint">拒绝不会调用支付渠道，订单与会员状态保持不变；用户可补充理由后重新申请。</p>
+            </div>
+            <div className="modal-f">
+              <button type="button" onClick={() => void rejectRefund()} disabled={busy}>确认拒绝</button>
+              <button type="button" onClick={() => setRejectFor(null)} disabled={busy}>取消</button>
             </div>
           </div>
         </div>
@@ -260,6 +352,22 @@ export function Payments() {
                         </tr>
                       ))}
                       {!trace.refunds.length ? <tr><td colSpan={6}>暂无退款流水</td></tr> : null}
+                    </tbody>
+                  </table>
+                  <h4>退款申请（{trace.requests.length}）</h4>
+                  <table className="table trace-table">
+                    <thead><tr><th>时间</th><th>申请金额</th><th>状态</th><th>原因</th><th>审核人/备注</th></tr></thead>
+                    <tbody>
+                      {trace.requests.map((r) => (
+                        <tr key={r.id}>
+                          <td>#{r.id} · {time(r.ts)}</td>
+                          <td>{yuan(r.amount_fen)}</td>
+                          <td>{REQUEST_LABEL[r.status] || r.status}</td>
+                          <td>{r.reason || '—'}</td>
+                          <td>{r.reviewer || '—'}{r.review_note ? ` · ${r.review_note}` : ''}</td>
+                        </tr>
+                      ))}
+                      {!trace.requests.length ? <tr><td colSpan={5}>暂无退款申请</td></tr> : null}
                     </tbody>
                   </table>
                 </>

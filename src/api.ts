@@ -336,6 +336,23 @@ export interface PaymentRefund {
   operator: string;
 }
 
+export interface RefundRequestRow {
+  id: number;
+  ts: number;
+  updated_at: number;
+  out_trade_no: string;
+  user_id: string;
+  channel: 'alipay' | 'wechat';
+  amount_fen: number;
+  reason: string | null;
+  status: 'pending' | 'approved' | 'rejected' | 'failed';
+  refund_fee: number | null;
+  out_request_no: string | null;
+  review_note: string | null;
+  reviewer: string | null;
+  reviewed_at: number | null;
+}
+
 export interface PaymentDiagnosis {
   level: 'error' | 'warn' | 'info';
   code: string;
@@ -349,6 +366,7 @@ export interface PaymentTraceResult {
   channel: 'alipay' | 'wechat';
   events: PaymentEvent[];
   refunds: PaymentRefund[];
+  requests: RefundRequestRow[];
   diagnostics: PaymentDiagnosis[];
 }
 
@@ -425,6 +443,25 @@ export const adminApi = {
     }>('/api/admin/payments/refund', {
       method: 'POST', body: JSON.stringify({ outTradeNo, refundFee, reason: reason || '' }),
     }),
+  refundRequests: (params: { status?: string; limit?: number; offset?: number } = {}) => {
+    const qs = new URLSearchParams();
+    if (params.status) qs.set('status', params.status);
+    if (params.limit) qs.set('limit', String(params.limit));
+    if (params.offset) qs.set('offset', String(params.offset));
+    return req<{ items: RefundRequestRow[]; total: number }>('/api/admin/refund-requests?' + qs.toString());
+  },
+  approveRefundRequest: (id: number, refundFee: number, reason?: string) =>
+    req<{ requestId: number; status: 'approved'; orderStatus?: string; refundFee: number; outRequestNo: string }>(
+      `/api/admin/refund-requests/${id}/approve`, {
+        method: 'POST', body: JSON.stringify({ refundFee, reason: reason || '' }),
+      },
+    ),
+  rejectRefundRequest: (id: number, reason: string) =>
+    req<{ requestId: number; status: 'rejected'; reviewNote: string }>(
+      `/api/admin/refund-requests/${id}/reject`, {
+        method: 'POST', body: JSON.stringify({ reason }),
+      },
+    ),
   confirmRefund: (outTradeNo: string, outRequestNo: string) =>
     req<{
       outTradeNo: string; outRequestNo: string; channel: 'alipay' | 'wechat';
