@@ -60,6 +60,18 @@ test('审核弹窗内可直接选择拒绝，拒绝入口有危险态样式且�
   assert.match(css, /\.btn-danger \{/, '拒绝按钮需要独立危险态样式');
 });
 
+test('退款状态机：已取代申请不再可重试，但保留在管理平台查单记录中', () => {
+  const api = read('src/api.ts');
+  assert.match(api, /status: 'pending' \| 'approved' \| 'rejected' \| 'failed' \| 'superseded'/);
+  const page = read('src/pages/Payments.tsx');
+  assert.match(page, /superseded: '已由新申请取代'/);
+  assert.match(page, /<option value="superseded">已由新申请取代<\/option>/, '可按状态筛出已取代申请');
+  assert.match(page, /r\.status === 'superseded' \? '已由新申请取代'/, '操作列要说明为何不可重试');
+  assert.match(page, /原失败原因、审核人与时间保留在追踪记录中供查单/);
+  assert.doesNotMatch(page, /r\.status === 'failed' \|\| r\.status === 'superseded'/,
+    '已取代申请不能进入审核按钮分支');
+});
+
 test('追踪样式：诊断级别、事件结果与失败入口均有对应样式', () => {
   const css = read('src/styles.css');
   for (const cls of ['.trace-diag.error', '.trace-diag.warn', '.trace-result.fail', '.trace-failures', '.trace-modal']) {

@@ -10,6 +10,7 @@ const STATUS_LABEL: Record<string, string> = {
 const CHANNEL_LABEL: Record<string, string> = { alipay: '支付宝', wechat: '微信支付' };
 const REQUEST_LABEL: Record<string, string> = {
   pending: '待审核', approved: '已退款', rejected: '已拒绝', failed: '退款失败',
+  superseded: '已由新申请取代',
 };
 
 function yuan(fen: number): string {
@@ -194,6 +195,7 @@ export function Payments() {
             <option value="failed">退款失败</option>
             <option value="approved">已退款</option>
             <option value="rejected">已拒绝</option>
+            <option value="superseded">已由新申请取代</option>
             <option value="">全部申请</option>
           </select>
         </div>
@@ -221,14 +223,14 @@ export function Payments() {
                         <button type="button" className="btn-danger" onClick={() => openReject(r)} disabled={busy}>拒绝</button>
                       ) : null}
                     </>
-                  ) : <span className="muted">{r.reviewer || '—'}</span>}
+                  ) : <span className="muted">{r.status === 'superseded' ? '已由新申请取代' : (r.reviewer || '—')}</span>}
                 </td>
               </tr>
             ))}
             {!requests.length ? <tr><td colSpan={8}>暂无{REQUEST_LABEL[requestFilter] || ''}退款申请</td></tr> : null}
           </tbody>
         </table>
-        <p className="storage-hint">用户只能提交申请；只有点击「审核通过」才会调用支付渠道退款，拒绝与审核期间均不改变订单和会员状态。</p>
+        <p className="storage-hint">用户只能提交申请；只有点击「审核通过」才会调用支付渠道退款，拒绝与审核期间均不改变订单和会员状态。同一订单的审核中申请不可重复提交；失败单被新申请取代后不能再重试，原失败原因、审核人与时间保留在追踪记录中供查单。</p>
       </div>
 
       <table className="table">

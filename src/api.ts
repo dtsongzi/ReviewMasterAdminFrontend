@@ -345,7 +345,7 @@ export interface RefundRequestRow {
   channel: 'alipay' | 'wechat';
   amount_fen: number;
   reason: string | null;
-  status: 'pending' | 'approved' | 'rejected' | 'failed';
+  status: 'pending' | 'approved' | 'rejected' | 'failed' | 'superseded';
   refund_fee: number | null;
   out_request_no: string | null;
   review_note: string | null;
