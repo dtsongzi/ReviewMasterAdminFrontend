@@ -14,6 +14,7 @@ test('后台 API：覆盖渠道状态、链路追踪、异常列表、退款流�
     '/api/admin/payments/trace',
     '/api/admin/payments/refunds',
     '/api/admin/payments/refund',
+    '/api/admin/payments/refund/confirm',
     "/api/admin/payments/' + encodeURIComponent(outTradeNo) + '/trace"
   ]) {
     assert.ok(api.includes(p), '缺少接口：' + p);
@@ -33,6 +34,8 @@ test('支付订单页：渠道筛选、渠道状态、追踪弹窗与退款原�
   assert.match(page, /退款流水/);
   assert.match(page, /refundReason/);
   assert.match(page, /remainingFen/);
+  assert.match(page, /adminApi\.confirmRefund\(no, outRequestNo\)/, '历史失败退款必须可按原单号核实，不能重新退款');
+  assert.match(page, /核实并修正/);
   assert.match(page, /Number\.isInteger\(n\)/, '金额格式应统一走 yuan()，整数不带小数');
 });
 

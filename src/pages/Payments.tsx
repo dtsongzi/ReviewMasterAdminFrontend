@@ -69,6 +69,21 @@ export function Payments() {
     } finally { setBusy(false); }
   }
 
+  /** 按原退款单号核实历史失败退款，绝不重新发起退款，避免二次退款。 */
+  async function confirmRefundEntry(no: string, outRequestNo: string) {
+    setBusy(true); setError(''); setMsg('');
+    try {
+      const r = await adminApi.confirmRefund(no, outRequestNo);
+      setMsg(r.alreadyConfirmed
+        ? `退款单 ${outRequestNo} 已核实过，无需重复处理`
+        : `已核实并修正：退款 ${yuan(r.refundFee)}，订单累计已退 ${yuan(r.totalRefundFee)}`);
+      setTrace(await adminApi.paymentTrace(no));
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '退款核实失败');
+    } finally { setBusy(false); }
+  }
+
   async function submitRefund() {
     if (!refundFor) return;
     setBusy(true); setError(''); setMsg('');
@@ -225,7 +240,7 @@ export function Payments() {
                   </table>
                   <h4>退款流水（{trace.refunds.length}）</h4>
                   <table className="table trace-table">
-                    <thead><tr><th>时间</th><th>金额</th><th>退款单号</th><th>状态</th><th>原因/错误</th></tr></thead>
+                    <thead><tr><th>时间</th><th>金额</th><th>退款单号</th><th>状态</th><th>原因/错误</th><th>操作</th></tr></thead>
                     <tbody>
                       {trace.refunds.map((r) => (
                         <tr key={r.id}>
@@ -234,9 +249,17 @@ export function Payments() {
                           <td><code>{r.out_request_no}</code></td>
                           <td>{r.status === 'success' ? '成功' : '失败'}</td>
                           <td>{r.status === 'success' ? (r.reason || '—') : `${r.error_code || ''} ${r.error_message || ''}`}</td>
+                          <td>
+                            {r.status === 'failed' && trace.channel === 'alipay' && r.out_request_no ? (
+                              <button type="button" className="link-btn" disabled={busy}
+                                onClick={() => void confirmRefundEntry(traceNo, r.out_request_no)}>
+                                核实并修正
+                              </button>
+                            ) : <span className="muted">—</span>}
+                          </td>
                         </tr>
                       ))}
-                      {!trace.refunds.length ? <tr><td colSpan={5}>暂无退款流水</td></tr> : null}
+                      {!trace.refunds.length ? <tr><td colSpan={6}>暂无退款流水</td></tr> : null}
                     </tbody>
                   </table>
                 </>

@@ -425,6 +425,14 @@ export const adminApi = {
     }>('/api/admin/payments/refund', {
       method: 'POST', body: JSON.stringify({ outTradeNo, refundFee, reason: reason || '' }),
     }),
+  confirmRefund: (outTradeNo: string, outRequestNo: string) =>
+    req<{
+      outTradeNo: string; outRequestNo: string; channel: 'alipay' | 'wechat';
+      refundFee: number; totalRefundFee: number; remainingFen: number; status: string;
+      alreadyConfirmed?: boolean;
+    }>('/api/admin/payments/refund/confirm', {
+      method: 'POST', body: JSON.stringify({ outTradeNo, outRequestNo }),
+    }),
   audit: (limit = 100) => req<{ items: AuditRow[] }>('/api/admin/audit?limit=' + limit),
   login: (username: string, password: string) =>
     req<{ token: string; username: string; super: boolean; ttl: number }>('/api/admin/login', {
