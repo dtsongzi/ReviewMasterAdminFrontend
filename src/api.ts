@@ -303,6 +303,53 @@ export interface PaymentOrderRow {
   granted_at: number | null;
   refund_fee: number | null;
   created_at: number;
+  channel?: 'alipay' | 'wechat';
+}
+
+export interface PaymentEvent {
+  id: number;
+  ts: number;
+  out_trade_no: string;
+  channel: 'alipay' | 'wechat';
+  stage: string;
+  result: 'ok' | 'fail' | 'warn' | 'info';
+  code: string | null;
+  message: string | null;
+  detail: unknown;
+  operator: string | null;
+  stageLabel: string;
+  resultLabel: string;
+}
+
+export interface PaymentRefund {
+  id: number;
+  ts: number;
+  out_trade_no: string;
+  channel: 'alipay' | 'wechat';
+  refund_fee: number;
+  out_request_no: string;
+  refund_id: string | null;
+  reason: string | null;
+  status: 'success' | 'failed';
+  error_code: string | null;
+  error_message: string | null;
+  operator: string;
+}
+
+export interface PaymentDiagnosis {
+  level: 'error' | 'warn' | 'info';
+  code: string;
+  title: string;
+  detail: string;
+  suggestion: string;
+}
+
+export interface PaymentTraceResult {
+  order: (PaymentOrderRow & { channel: 'alipay' | 'wechat' }) | null;
+  channel: 'alipay' | 'wechat';
+  events: PaymentEvent[];
+  refunds: PaymentRefund[];
+  diagnostics: PaymentDiagnosis[];
 }
 
 export interface AuditRow {
@@ -346,17 +393,36 @@ export interface MonitorResult {
 }
 
 export const adminApi = {
-  payments: (params: { limit?: number; offset?: number; status?: string } = {}) => {
+  payments: (params: { limit?: number; offset?: number; status?: string; channel?: string } = {}) => {
     const qs = new URLSearchParams();
     if (params.limit) qs.set('limit', String(params.limit));
     if (params.offset) qs.set('offset', String(params.offset));
     if (params.status) qs.set('status', params.status);
+    if (params.channel) qs.set('channel', params.channel);
     return req<{ items: PaymentOrderRow[]; total: number }>('/api/admin/payments?' + qs.toString());
   },
   reconcilePayments: () =>
     req<{ checked: number; closed: number; synced: number; failed: number }>('/api/admin/payments/reconcile', { method: 'POST' }),
+  paymentChannels: () => req<{ alipay: boolean; wechat: boolean }>('/api/admin/payments/channels'),
+  paymentTrace: (outTradeNo: string) =>
+    req<PaymentTraceResult>('/api/admin/payments/' + encodeURIComponent(outTradeNo) + '/trace'),
+  paymentEvents: (params: { channel?: string; result?: string; code?: string; limit?: number } = {}) => {
+    const qs = new URLSearchParams();
+    if (params.channel) qs.set('channel', params.channel);
+    if (params.result) qs.set('result', params.result);
+    if (params.code) qs.set('code', params.code);
+    if (params.limit) qs.set('limit', String(params.limit));
+    return req<{ items: PaymentEvent[]; channels: { alipay: boolean; wechat: boolean } }>(
+      '/api/admin/payments/trace?' + qs.toString()
+    );
+  },
+  paymentRefunds: (outTradeNo: string) =>
+    req<{ items: PaymentRefund[] }>('/api/admin/payments/refunds?outTradeNo=' + encodeURIComponent(outTradeNo)),
   refundPayment: (outTradeNo: string, refundFee: number, reason?: string) =>
-    req<{ outTradeNo: string; refundFee: number; tradeNo: string | null }>('/api/admin/payments/refund', {
+    req<{
+      outTradeNo: string; channel: 'alipay' | 'wechat'; refundFee: number; totalRefundFee: number;
+      remainingFen: number; outRequestNo: string; refundId: string | null; status: string;
+    }>('/api/admin/payments/refund', {
       method: 'POST', body: JSON.stringify({ outTradeNo, refundFee, reason: reason || '' }),
     }),
   audit: (limit = 100) => req<{ items: AuditRow[] }>('/api/admin/audit?limit=' + limit),

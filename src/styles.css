@@ -403,3 +403,40 @@ button { font-family: inherit; }
 .mp-table .mp-order .btn-sm { padding: 3px 7px; }
 .mp-footer { display: flex; align-items: center; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
 .mp-help { margin: 0; padding-left: 20px; color: #475569; font-size: 13px; line-height: 1.9; }
+
+/* ---------- 支付订单运维：渠道状态、链路追踪与退款 ---------- */
+.link-btn {
+  padding: 0; border: 0; background: none; color: var(--accent);
+  font: inherit; cursor: pointer; text-decoration: underline; word-break: break-all;
+}
+.link-btn:hover { color: #0b63ce; }
+.row-actions { display: flex; gap: 6px; align-items: center; white-space: nowrap; }
+.modal .fld { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; font-size: 13px; font-weight: 600; }
+.modal .fld input {
+  box-sizing: border-box; width: 100%; padding: 8px 10px;
+  border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--text); font: inherit;
+}
+.trace-modal { max-width: 960px; }
+.trace-modal h4 { margin: 14px 0 8px; font-size: 14px; }
+.trace-failures { display: flex; flex-direction: column; gap: 6px; max-height: 220px; overflow-y: auto; }
+.trace-failure {
+  display: grid; grid-template-columns: 170px 1fr auto; gap: 10px; align-items: center;
+  padding: 7px 10px; text-align: left; border: 1px solid var(--line); border-radius: 6px;
+  background: #fff; color: var(--text); font: inherit; font-size: 12.5px; cursor: pointer;
+}
+.trace-failure:hover { border-color: var(--accent); background: #f8fafc; }
+.trace-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: #b42318; }
+.trace-diags { display: flex; flex-direction: column; gap: 8px; }
+.trace-diag {
+  padding: 9px 12px; border-left: 3px solid var(--line); border-radius: 4px;
+  background: #f8fafc; font-size: 12.5px; line-height: 1.6;
+}
+.trace-diag.error { border-left-color: #d92d20; background: #fef3f2; }
+.trace-diag.warn { border-left-color: #f79009; background: #fffaeb; }
+.trace-diag.info { border-left-color: #1570ef; }
+.trace-table { font-size: 12px; }
+.trace-table code { font-size: 11.5px; word-break: break-all; }
+.trace-result { display: inline-block; padding: 1px 7px; border-radius: 10px; font-size: 11.5px; background: #eef2f7; }
+.trace-result.ok { color: #067647; background: #ecfdf3; }
+.trace-result.fail { color: #b42318; background: #fef3f2; }
+.trace-result.warn { color: #b54708; background: #fffaeb; }
