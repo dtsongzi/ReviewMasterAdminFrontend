@@ -128,6 +128,18 @@ export function Payments() {
     setApproveFor(r);
     setApproveFee((r.amount_fen / 100).toFixed(2));
     setApproveReason(r.reason || '');
+    setRejectFor(null);
+    setRejectReason('');
+    setError(''); setMsg('');
+  }
+
+  /** 审核弹窗内直接切到拒绝：两种处置在同一入口完成，不必回到列表找按钮。 */
+  function openReject(r: RefundRequestRow) {
+    setApproveFor(null);
+    setApproveFee('');
+    setApproveReason('');
+    setRejectFor(r);
+    setRejectReason('');
     setError(''); setMsg('');
   }
 
@@ -206,7 +218,7 @@ export function Payments() {
                         {r.status === 'failed' ? '重试退款' : '审核通过'}
                       </button>
                       {r.status === 'pending' ? (
-                        <button type="button" onClick={() => { setRejectFor(r); setRejectReason(''); }} disabled={busy}>拒绝</button>
+                        <button type="button" className="btn-danger" onClick={() => openReject(r)} disabled={busy}>拒绝</button>
                       ) : null}
                     </>
                   ) : <span className="muted">{r.reviewer || '—'}</span>}
@@ -264,8 +276,9 @@ export function Payments() {
               <p className="storage-hint">确认后将立即向{approveFor.channel === 'wechat' ? '微信支付' : '支付宝'}发起退款，并回收对应会员天数；请核对金额后再操作。</p>
             </div>
             <div className="modal-f">
-              <button type="button" onClick={() => void approveRefund()} disabled={busy}>确认审核通过</button>
+              <button type="button" className="btn-danger" onClick={() => openReject(approveFor)} disabled={busy}>拒绝申请</button>
               <button type="button" onClick={() => setApproveFor(null)} disabled={busy}>取消</button>
+              <button type="button" onClick={() => void approveRefund()} disabled={busy}>确认审核通过</button>
             </div>
           </div>
         </div>
@@ -284,8 +297,11 @@ export function Payments() {
               <p className="storage-hint">拒绝不会调用支付渠道，订单与会员状态保持不变；用户可补充理由后重新申请。</p>
             </div>
             <div className="modal-f">
-              <button type="button" onClick={() => void rejectRefund()} disabled={busy}>确认拒绝</button>
               <button type="button" onClick={() => setRejectFor(null)} disabled={busy}>取消</button>
+              {rejectFor.status === 'pending' ? (
+                <button type="button" onClick={() => openApprove(rejectFor)} disabled={busy}>改为审核通过</button>
+              ) : null}
+              <button type="button" className="btn-danger" onClick={() => void rejectRefund()} disabled={busy}>确认拒绝</button>
             </div>
           </div>
         </div>

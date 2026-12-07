@@ -48,6 +48,18 @@ test('支付订单页：渠道筛选、退款审核、追踪弹窗与失败退�
   assert.match(page, /Number\.isInteger\(n\)/, '金额格式应统一走 yuan()，整数不带小数');
 });
 
+test('审核弹窗内可直接选择拒绝，拒绝入口有危险态样式且不允许绕过审核', () => {
+  const page = read('src/pages/Payments.tsx');
+  assert.match(page, /function openReject\(r: RefundRequestRow\)/, '审核入口必须能直接切到拒绝');
+  assert.match(page, /onClick=\{\(\) => openReject\(approveFor\)\}/, '通过弹窗里必须有拒绝选项');
+  assert.match(page, /onClick=\{\(\) => openApprove\(rejectFor\)\}/, '拒绝弹窗里可改回通过');
+  assert.match(page, /className="btn-danger" onClick=\{\(\) => openReject\(r\)\}/, '列表拒绝按钮需醒目');
+  assert.match(page, /className="btn-danger" onClick=\{\(\) => void rejectRefund\(\)\}/);
+  assert.ok(!page.includes('onClick={() => void refundRefund'), '不得提供绕过审核的直接退款');
+  const css = read('src/styles.css');
+  assert.match(css, /\.btn-danger \{/, '拒绝按钮需要独立危险态样式');
+});
+
 test('追踪样式：诊断级别、事件结果与失败入口均有对应样式', () => {
   const css = read('src/styles.css');
   for (const cls of ['.trace-diag.error', '.trace-diag.warn', '.trace-result.fail', '.trace-failures', '.trace-modal']) {
