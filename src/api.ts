@@ -55,7 +55,7 @@ export interface MemberState {
 }
 export interface UsedCode { code: string; plan: string; days: number; usedAt: number | null; }
 export interface UserRow {
-  id: string; email: string | null;
+  id: string; email: string | null; phone: string | null;
   createdAt: number | null; via: string | null; member: MemberState; lastActive: number | null;
   banned: boolean; banReason: string | null; bannedAt: number | null; usedCode: UsedCode | null;
   // 超管重置后的初始密码（仅未改密时可查看），用户自助改密后标记清除、密码置空
@@ -65,7 +65,7 @@ export interface UsersResult { items: UserRow[]; total: number; page: number; si
 
 // 已注销账号留档：注销前的账号快照，不含密码/令牌。
 export interface DeletedAccountRow {
-  id: number; user_id: string; email: string; plan: string;
+  id: number; user_id: string; email: string; phone: string | null; plan: string;
   via: string | null; created_at: number | null; deleted_at: number; reason: string;
 }
 export interface DeletedAccountsResult {
