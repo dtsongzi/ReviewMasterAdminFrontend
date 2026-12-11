@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth';
 
@@ -28,12 +29,13 @@ const NAV: NavItem[] = [
 export function Layout() {
   const { username, superAdmin, signOut } = useAuth();
   const location = useLocation();
+  const [navOpen, setNavOpen] = useState(false);
   const visibleNav = NAV
     .filter((n) => !n.superOnly || superAdmin)
     .map((n) => (n.children ? { ...n, children: n.children.filter((c) => !c.superOnly || superAdmin) } : n));
 
   return (
-    <div className="layout">
+    <div className={'layout' + (navOpen ? ' nav-open' : '')}>
       <aside className="side">
         <div className="brand">
           <div className="logo">📊</div>
@@ -51,14 +53,14 @@ export function Layout() {
                 </div>
                 <div className="nav-children">
                   {n.children.map((c) => (
-                    <NavLink key={c.to} to={c.to} className={({ isActive }) => 'nav-item nav-sub' + (isActive ? ' active' : '')}>
+                    <NavLink key={c.to} to={c.to} onClick={() => setNavOpen(false)} className={({ isActive }) => 'nav-item nav-sub' + (isActive ? ' active' : '')}>
                       {c.label}
                     </NavLink>
                   ))}
                 </div>
               </div>
             ) : (
-              <NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => 'nav-item' + (isActive ? ' active' : '')}>
+              <NavLink key={n.to} to={n.to} end={n.end} onClick={() => setNavOpen(false)} className={({ isActive }) => 'nav-item' + (isActive ? ' active' : '')}>
                 {n.label}
               </NavLink>
             )
@@ -68,6 +70,8 @@ export function Layout() {
       </aside>
       <div className="main">
         <header className="topbar">
+          <button type="button" className="nav-toggle btn-ghost" aria-label="展开或收起导航" aria-expanded={navOpen}
+            onClick={() => setNavOpen((v) => !v)}>{navOpen ? '收起菜单' : '导航菜单'}</button>
           <div className="topbar-title">运营数据平台</div>
           <div className="who">
             <span>{username}</span>

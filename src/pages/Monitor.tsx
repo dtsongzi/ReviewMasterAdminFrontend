@@ -31,6 +31,7 @@ export function Monitor() {
   const [server, setServer] = useState<ServerStatus | null>(null);
   const [alerts, setAlerts] = useState<AlertHistory | null>(null);
   const [backups, setBackups] = useState<BackupList | null>(null);
+  const [backupsLoading, setBackupsLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(false);
@@ -39,6 +40,7 @@ export function Monitor() {
 
   const load = useCallback(async () => {
     setLoading(true);
+    setBackupsLoading(true);
     setError('');
     try {
       const results = await Promise.all([
@@ -51,6 +53,7 @@ export function Monitor() {
       setServer(results[1]);
       setAlerts(results[2]);
       if (superAdmin) setBackups(results[3]);
+      setBackupsLoading(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : '加载失败');
     } finally {
@@ -148,6 +151,7 @@ export function Monitor() {
           </Panel>
 
           <Panel title="支付漏斗与通道">
+            <div className="table-scroll">
             <table className="table">
               <tbody>
                 <tr><th>创建订单</th><td>{fmtInt(data.paymentFunnel.created)}</td><th>支付宝已支付</th><td>{fmtInt(data.paymentFunnel.paid)}</td></tr>
@@ -156,6 +160,7 @@ export function Monitor() {
                 <tr><th>构建版本</th><td className="mono">{data.health.build}</td><th>运行环境</th><td>{data.health.env}</td></tr>
               </tbody>
             </table>
+            </div>
           </Panel>
 
           {superAdmin ? (
@@ -165,9 +170,10 @@ export function Monitor() {
               </button>
             }>
               <p className="warn">下载会带来安全风险：备份含全部用户邮箱、业务数据与密码哈希，且下载后无法远程撤回。仅超管可操作，每次下载都会写入审计；请存到本地加密目录并及时删除。</p>
-              {!backups ? <Empty text={backups === null ? '无读取权限或暂无备份' : '加载中…'} /> : !backups.available ? (
+              {backupsLoading ? <Empty text="加载中…" /> : !backups ? <Empty text="无读取权限或暂无备份" /> : !backups.available ? (
                 <Empty text={backups.message || '备份目录不可读'} />
               ) : backups.items.length === 0 ? <Empty text="暂无备份文件" /> : (
+                <div className="table-scroll">
                 <table className="table">
                   <thead><tr><th>文件</th><th>类型</th><th>大小</th><th>时间</th><th>下载</th></tr></thead>
                   <tbody>
@@ -182,6 +188,7 @@ export function Monitor() {
                     ))}
                   </tbody>
                 </table>
+                </div>
               )}
             </Panel>
           ) : null}

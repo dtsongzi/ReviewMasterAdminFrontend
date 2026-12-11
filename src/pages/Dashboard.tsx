@@ -79,6 +79,7 @@ export function Dashboard() {
 
           <Panel title="模块表现 · 前 8">
             {modules.length === 0 ? <Empty /> : (
+              <div className="table-scroll">
               <table className="table">
                 <thead>
                   <tr><th>模块</th><th>浏览</th><th>点击</th><th>转化</th><th>转化率</th></tr>
@@ -95,6 +96,7 @@ export function Dashboard() {
                   ))}
                 </tbody>
               </table>
+              </div>
             )}
           </Panel>
 
@@ -116,6 +118,7 @@ export function Dashboard() {
 
           <Panel title="埋点名 · 前 15">
             {events.length === 0 ? <Empty /> : (
+              <div className="table-scroll">
               <table className="table">
                 <thead>
                   <tr><th>埋点名（英文）</th><th>次数</th><th>独立用户</th><th>转化</th></tr>
@@ -131,6 +134,7 @@ export function Dashboard() {
                   ))}
                 </tbody>
               </table>
+              </div>
             )}
           </Panel>
         </>

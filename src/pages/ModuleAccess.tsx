@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { adminApi } from '../api';
 import type { LevelMeta, ModuleAccessItem, ModuleAccessResult, ModuleLevel } from '../api';
-import { ErrorMsg, Kpi, Panel } from '../components/ui';
+import { ErrorMsg, Kpi, Panel, useConfirm } from '../components/ui';
 
 type Draft = Record<string, ModuleLevel>;
 
@@ -53,6 +53,7 @@ export function ModuleAccess() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  const { ask, dialog } = useConfirm();
 
   const load = () => {
     setError('');
@@ -85,31 +86,43 @@ export function ModuleAccess() {
     setDraft((d) => { const next = { ...d }; for (const k of keys) next[k] = lv; return next; });
   };
 
-  const save = async () => {
+  const save = () => {
     // 该操作直接改写全站会员权益边界，保存前展示变更摘要并要求确认。
     const changes = data ? items.filter((m) => draft[m.key] && draft[m.key] !== data.levels[m.key]) : [];
     if (!changes.length) return;
-    const summary = changes.map((m) => `${m.label}：${data!.levels[m.key]} → ${draft[m.key]}`).join('\n');
-    if (!window.confirm(`以下 ${changes.length} 个模块的可见性将立即生效：\n\n${summary}\n\n确定保存？`)) return;
-    setBusy(true); setError(''); setNotice('');
-    try {
-      const r = await adminApi.saveModuleAccess(draft);
-      setData(r); setDraft({ ...r.levels });
-      setNotice('已保存，主站侧栏与会员中心「权益对照」即时生效');
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally { setBusy(false); }
+    const summary = changes.map((m) => `${m.label}：${data!.levels[m.key]} → ${draft[m.key]}`);
+    ask({
+      title: '保存模块可见性', message: `以下 ${changes.length} 个模块的可见性将立即生效：`,
+      details: [...summary, '主站侧栏、路由、会员中心权益对照与接口门禁同步更新。'],
+      confirmText: '确认保存',
+      onConfirm: async () => {
+        setBusy(true); setError(''); setNotice('');
+        try {
+          const r = await adminApi.saveModuleAccess(draft);
+          setData(r); setDraft({ ...r.levels });
+          setNotice('已保存，主站侧栏与会员中心「权益对照」即时生效');
+        } catch (e) {
+          setError(e instanceof Error ? e.message : String(e));
+        } finally { setBusy(false); }
+      }
+    });
   };
-  const reset = async () => {
-    if (!window.confirm('恢复出厂口径会覆盖当前配置，确定继续？')) return;
-    setBusy(true); setError(''); setNotice('');
-    try {
-      const r = await adminApi.resetModuleAccess();
-      setData(r); setDraft({ ...r.levels });
-      setNotice('已恢复出厂口径');
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally { setBusy(false); }
+  const reset = () => {
+    ask({
+      title: '恢复出厂口径', message: '恢复出厂口径会覆盖当前配置，确定继续？',
+      details: ['所有模块的免费/会员/隐藏设置会回到系统默认值。'],
+      confirmText: '确认恢复', danger: true,
+      onConfirm: async () => {
+        setBusy(true); setError(''); setNotice('');
+        try {
+          const r = await adminApi.resetModuleAccess();
+          setData(r); setDraft({ ...r.levels });
+          setNotice('已恢复出厂口径');
+        } catch (e) {
+          setError(e instanceof Error ? e.message : String(e));
+        } finally { setBusy(false); }
+      }
+    });
   };
 
   return (
@@ -232,6 +245,7 @@ export function ModuleAccess() {
           </tbody>
         </table>
       </Panel>
+      {dialog}
     </div>
   );
 }

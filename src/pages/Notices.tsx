@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { adminApi } from '../api';
 import type { NoticeItem, NoticeMetaResult, NoticePreviewResult } from '../api';
-import { Empty, ErrorMsg, Panel } from '../components/ui';
+import { Empty, ErrorMsg, Panel, useConfirm } from '../components/ui';
 import { fmtDateTime, fmtInt } from '../format';
 
 const PREVIEW_LIMIT = 50;
@@ -36,6 +36,7 @@ export function Notices() {
   const [revokingId, setRevokingId] = useState('');
   const previewSeq = useRef(0);
   const timerRef = useRef<number | null>(null);
+  const { ask, dialog } = useConfirm();
 
   function loadList() {
     return adminApi.notices().then((r) => setItems(r.items || []));
@@ -80,13 +81,22 @@ export function Notices() {
   }, [scope, q, member, excluded]);
 
   function chooseTemplate(id: string) {
-    setTemplateId(id);
     const t = meta?.templates.find((x) => x.id === id);
-    if (t) {
-      setTitle(t.title);
-      setBody(t.body);
-      setLevel(t.level);
+    if (!t) { setTemplateId(id); return; }
+    const apply = () => { setTemplateId(id); setTitle(t.title); setBody(t.body); setLevel(t.level); };
+    const current = meta?.templates.find((x) => x.id === templateId);
+    const edited = !!title.trim() || !!body.trim();
+    // 模板切换会覆盖已编辑内容，不能静默发生。
+    if (edited && (title !== (current?.title || '') || body !== (current?.body || '') || level !== (current?.level || 'info'))) {
+      ask({
+        title: '切换模板', message: `切换到「${t.title}」会覆盖当前标题、正文和级别。`,
+        details: ['已手工编辑的内容不会保留，请确认后再切换。'],
+        confirmText: '确认切换',
+        onConfirm: async () => { apply(); }
+      });
+      return;
     }
+    apply();
   }
 
   function toggleExcluded(id: string) {
@@ -103,41 +113,57 @@ export function Notices() {
     if (!title.trim()) { setError('请输入公告标题'); return; }
     if (!body.trim()) { setError('请输入公告内容'); return; }
     if (!preview || preview.total < 1) { setError('没有符合筛选条件的接收人'); return; }
-    setPublishing(true);
-    try {
-      const r = await adminApi.publishNotice({
-        templateId: templateId || undefined,
-        title: title.trim(), body: body.trim(), level, action,
-        audience: {
-          scope,
-          q: scope === 'selected' ? q.trim() : '',
-          member: scope === 'selected' ? member : 'all',
-          excludedUserIds: scope === 'selected' ? [...excluded] : [],
-        },
-      });
-      setSuccess(`公告已发布，${fmtInt(r.recipientCount)} 位用户已收到。`);
-      setTitle(''); setBody(''); setTemplateId(''); setExcluded(new Set());
-      await loadList();
-    } catch (err) {
-      setError(errMsg(err));
-    } finally {
-      setPublishing(false);
-    }
+    const audience = {
+      scope,
+      q: scope === 'selected' ? q.trim() : '',
+      member: scope === 'selected' ? member : 'all',
+      excludedUserIds: scope === 'selected' ? [...excluded] : [],
+    };
+    ask({
+      title: '发布消息公告', message: `确认向 ${fmtInt(preview.total)} 位用户发布「${title.trim()}」？`,
+      details: [
+        `接收范围：${scope === 'all' ? '所有用户' : '按条件筛选的用户'}${action ? ` · 跳转：${action}` : ' · 无跳转'}`,
+        '发布后用户端消息通知与顶栏角标会立即出现该公告。',
+      ],
+      confirmText: '确认发布',
+      onConfirm: async () => {
+        setPublishing(true);
+        try {
+          const r = await adminApi.publishNotice({
+            templateId: templateId || undefined,
+            title: title.trim(), body: body.trim(), level, action, audience,
+          });
+          setSuccess(`公告已发布，${fmtInt(r.recipientCount)} 位用户已收到。`);
+          setTitle(''); setBody(''); setTemplateId(''); setExcluded(new Set());
+          await loadList();
+        } catch (err) {
+          setError(errMsg(err));
+        } finally {
+          setPublishing(false);
+        }
+      }
+    });
   }
 
-  async function revoke(id: string) {
-    if (!window.confirm('确认撤回该公告？撤回后用户端将不再显示。')) return;
-    setError(''); setSuccess('');
-    setRevokingId(id);
-    try {
-      await adminApi.revokeNotice(id);
-      setSuccess('公告已撤回。');
-      await loadList();
-    } catch (err) {
-      setError(errMsg(err));
-    } finally {
-      setRevokingId('');
-    }
+  function revoke(id: string) {
+    ask({
+      title: '撤回公告', message: '确认撤回该公告？',
+      details: ['撤回后用户端将不再显示，已发出的通知同步移除。'],
+      confirmText: '确认撤回', danger: true,
+      onConfirm: async () => {
+        setError(''); setSuccess('');
+        setRevokingId(id);
+        try {
+          await adminApi.revokeNotice(id);
+          setSuccess('公告已撤回。');
+          await loadList();
+        } catch (err) {
+          setError(errMsg(err));
+        } finally {
+          setRevokingId('');
+        }
+      }
+    });
   }
 
   // 后端预览已经扣除了排除项，这里直接用命中数，避免重复扣减。
@@ -275,6 +301,7 @@ export function Notices() {
           </div>
         ) : <Empty text="还没有发布过公告" />}
       </Panel>
+      {dialog}
     </div>
   );
 }

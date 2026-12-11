@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { adminApi } from '../api';
 import type { CourseSeries, CourseStorage } from '../api';
-import { Empty, ErrorMsg, Kpi, Panel } from '../components/ui';
+import { Empty, ErrorMsg, Kpi, Panel, useConfirm } from '../components/ui';
 
 // 会员课程管理：课程（系列）增删改 + 课时上传/排序/删除 + 封面上传 + 预览播放。
 // 上传链路：管理平台 → ECS（本服务）→ OSS；未配置 OSS 时由服务端落本地磁盘。
@@ -51,7 +51,22 @@ export function Courses() {
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [draftOrigin, setDraftOrigin] = useState('');
   const [openId, setOpenId] = useState('');
+  const { ask, dialog } = useConfirm();
+
+  function openDraft(next: Draft) { setDraft(next); setDraftOrigin(JSON.stringify(next)); }
+  function closeDraft() {
+    if (draft && JSON.stringify(draft) !== draftOrigin) {
+      ask({
+        title: '放弃未保存的修改', message: '这门课有尚未保存的改动。',
+        details: ['离开后这些改动会丢失。'], confirmText: '放弃修改', danger: true,
+        onConfirm: async () => { setDraft(null); setDraftOrigin(''); }
+      });
+      return;
+    }
+    setDraft(null); setDraftOrigin('');
+  }
   // 网页内预览：封面看大图、视频用内嵌播放器（不再新标签页打开）
   const [preview, setPreview] = useState<
     { kind: 'cover'; sid: string; title: string; v: number }
@@ -123,7 +138,7 @@ export function Courses() {
         const r = await adminApi.createSeries(body);
         setOpenId(r.series.id);   // 新建后直接展开，方便马上传视频
       }
-      setDraft(null);
+      setDraft(null); setDraftOrigin('');
       await load();
       flash('课程已保存');
     } catch (e) {
@@ -131,10 +146,16 @@ export function Courses() {
     } finally { setBusy(false); }
   }
 
-  async function removeSeries(s: CourseSeries) {
-    if (!window.confirm(`删除《${s.title}》及其全部 ${s.lessonCount} 节课？不可恢复。`)) return;
-    try { await adminApi.deleteSeries(s.id); if (openId === s.id) setOpenId(''); await load(); flash('课程已删除'); }
-    catch (e) { setError((e as Error).message || String(e)); }
+  function removeSeries(s: CourseSeries) {
+    ask({
+      title: '删除课程', message: `删除《${s.title}》？`,
+      details: [`将同时删除其全部 ${s.lessonCount} 节课，不可恢复。`],
+      confirmText: '确认删除', danger: true,
+      onConfirm: async () => {
+        try { await adminApi.deleteSeries(s.id); if (openId === s.id) setOpenId(''); await load(); flash('课程已删除'); }
+        catch (e) { setError((e as Error).message || String(e)); }
+      }
+    });
   }
 
   function pickLesson(s: CourseSeries) {
@@ -148,16 +169,21 @@ export function Courses() {
     const t = uploadTarget.current;
     if (!f || !t) return;
     if (storage && f.size > storage.maxSize) { setError('单个视频不能超过 ' + fmtSize(storage.maxSize)); return; }
-    const title = (window.prompt('课时名称', f.name.replace(/\.[^.]+$/, '')) || '').trim();
-    if (!title) return;
-    setError(''); setUpload({ sid: t.sid, pct: 0, name: f.name });
-    try {
-      await adminApi.uploadLesson(t.sid, f, title, (pct) => setUpload((u) => (u ? { ...u, pct } : u)));
-      await load();
-      flash('视频已上传');
-    } catch (err) {
-      setError((err as Error).message || String(err));
-    } finally { setUpload(null); }
+    ask({
+      title: '课时名称', message: '为这个视频填写课时名称',
+      input: { label: '课时名称', initial: f.name.replace(/\.[^.]+$/, ''), required: true, maxLength: 80 },
+      confirmText: '开始上传',
+      onConfirm: async (title) => {
+        setError(''); setUpload({ sid: t.sid, pct: 0, name: f.name });
+        try {
+          await adminApi.uploadLesson(t.sid, f, title, (pct) => setUpload((u) => (u ? { ...u, pct } : u)));
+          await load();
+          flash('视频已上传');
+        } catch (err) {
+          setError((err as Error).message || String(err));
+        } finally { setUpload(null); }
+      }
+    });
   }
 
   function pickCover(sid: string) {
@@ -176,17 +202,29 @@ export function Courses() {
     catch (err) { setError((err as Error).message || String(err)); }
   }
 
-  async function removeCover(s: CourseSeries) {
-    if (!window.confirm('移除这门课的封面？')) return;
-    try { await adminApi.updateSeries(s.id, { cover: false }); await load(); flash('封面已移除'); }
-    catch (e) { setError((e as Error).message || String(e)); }
+  function removeCover(s: CourseSeries) {
+    ask({
+      title: '移除封面', message: '移除这门课的封面？',
+      details: ['封面移除后学员端将显示默认占位图，可随时重新上传。'],
+      confirmText: '确认移除', danger: true,
+      onConfirm: async () => {
+        try { await adminApi.updateSeries(s.id, { cover: false }); await load(); flash('封面已移除'); }
+        catch (e) { setError((e as Error).message || String(e)); }
+      }
+    });
   }
 
-  async function renameLesson(id: string, cur: string) {
-    const t = (window.prompt('课时名称', cur) || '').trim();
-    if (!t || t === cur) return;
-    try { await adminApi.updateLesson(id, { title: t }); await load(); }
-    catch (e) { setError((e as Error).message || String(e)); }
+  function renameLesson(id: string, cur: string) {
+    ask({
+      title: '课时改名', message: '修改课时名称',
+      input: { label: '课时名称', initial: cur, required: true, maxLength: 80 },
+      confirmText: '保存',
+      onConfirm: async (t) => {
+        if (!t || t === cur) return;
+        try { await adminApi.updateLesson(id, { title: t }); await load(); }
+        catch (e) { setError((e as Error).message || String(e)); }
+      }
+    });
   }
 
   async function moveLesson(s: CourseSeries, idx: number, dir: -1 | 1) {
@@ -196,10 +234,16 @@ export function Courses() {
     catch (e) { setError((e as Error).message || String(e)); }
   }
 
-  async function removeLesson(id: string, title: string) {
-    if (!window.confirm(`删除课时《${title}》？不可恢复。`)) return;
-    try { await adminApi.deleteLesson(id); await load(); flash('课时已删除'); }
-    catch (e) { setError((e as Error).message || String(e)); }
+  function removeLesson(id: string, title: string) {
+    ask({
+      title: '删除课时', message: `删除课时《${title}》？`,
+      details: ['删除后不可恢复，学员将无法再看到这一节。'],
+      confirmText: '确认删除', danger: true,
+      onConfirm: async () => {
+        try { await adminApi.deleteLesson(id); await load(); flash('课时已删除'); }
+        catch (e) { setError((e as Error).message || String(e)); }
+      }
+    });
   }
 
   return (
@@ -249,7 +293,7 @@ export function Courses() {
 
       <Panel
         title="课程列表"
-        extra={<button className="btn-primary" onClick={() => setDraft(emptyDraft())}>+ 新建课程</button>}
+        extra={<button className="btn-primary" onClick={() => openDraft(emptyDraft())}>+ 新建课程</button>}
       >
         {list.length === 0 ? <Empty text="还没有课程，点右上角新建" /> : (
           <div className="course-list">
@@ -274,7 +318,7 @@ export function Courses() {
                   {s.cover ? <span className="badge">封面·OSS</span> : null}
                   <span className="course-time">更新 {fmtTime(s.updatedAt)}</span>
                   <span className="actions">
-                    <button className="btn-ghost btn-sm" onClick={() => setDraft({
+                    <button className="btn-ghost btn-sm" onClick={() => openDraft({
                       id: s.id, title: s.title, desc: s.desc,
                       teacher: s.teacher, teacherTitle: s.teacherTitle, teacherBio: s.teacherBio,
                       intro: Object.assign({ highlight: '', audience: '', outline: '', gain: '' }, s.intro || {}),
@@ -363,15 +407,17 @@ export function Courses() {
           <div className="modal">
             <div className="modal-h">
               <h3>{draft.id ? '编辑课程' : '新建课程'}</h3>
-              <button className="btn-ghost btn-sm" onClick={() => setDraft(null)}>关闭</button>
+              <button className="btn-ghost btn-sm" onClick={closeDraft}>关闭</button>
             </div>
             <div className="modal-b">
+              <h4 className="course-fg">基础信息</h4>
               <label className="field"><span>课程名称 *</span>
                 <input value={draft.title} maxLength={80} onChange={(e) => setDraft({ ...draft, title: e.target.value })} placeholder="例如：短线复盘体系" />
               </label>
               <label className="field"><span>课程简介</span>
                 <textarea value={draft.desc} maxLength={300} rows={2} onChange={(e) => setDraft({ ...draft, desc: e.target.value })} />
               </label>
+              <h4 className="course-fg">讲师信息</h4>
               <div className="field-row">
                 <label className="field"><span>讲师</span>
                   <input value={draft.teacher} maxLength={40} onChange={(e) => setDraft({ ...draft, teacher: e.target.value })} />
@@ -383,6 +429,7 @@ export function Courses() {
               <label className="field"><span>讲师简介</span>
                 <textarea value={draft.teacherBio} maxLength={500} rows={2} onChange={(e) => setDraft({ ...draft, teacherBio: e.target.value })} />
               </label>
+              <h4 className="course-fg">课程介绍</h4>
               {INTRO_FIELDS.map((f) => (
                 <label className="field" key={f.k}><span>{f.label}</span>
                   <textarea rows={2} placeholder={f.ph} value={draft.intro[f.k] || ''} maxLength={600}
@@ -391,7 +438,7 @@ export function Courses() {
               ))}
             </div>
             <div className="modal-f">
-              <button className="btn-ghost" onClick={() => setDraft(null)}>取消</button>
+              <button className="btn-ghost" onClick={closeDraft}>取消</button>
               <button className="btn-primary" disabled={busy} onClick={saveSeries}>{busy ? '保存中…' : '保存'}</button>
             </div>
           </div>
@@ -400,6 +447,7 @@ export function Courses() {
 
       <input ref={fileRef} type="file" accept="video/*" hidden onChange={onLessonFile} />
       <input ref={coverRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={onCoverFile} />
+      {dialog}
     </>
   );
 }

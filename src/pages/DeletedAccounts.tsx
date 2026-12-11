@@ -52,6 +52,7 @@ export function DeletedAccounts() {
         </form>
 
         {data && data.items.length === 0 ? <Empty text="暂无注销记录" /> : (
+          <div className="table-scroll">
           <table className="table">
             <thead>
               <tr>
@@ -75,6 +76,7 @@ export function DeletedAccounts() {
               ))}
             </tbody>
           </table>
+          </div>
         )}
 
         <div className="toolbar">

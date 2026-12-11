@@ -107,10 +107,23 @@ test('套餐配置页：API 走后台令牌，金额以元输入、保存前本�
   assert.match(page, /adminApi\.saveMemberPlans\(form\.map\(fromDraft\)\)/);
   assert.match(page, /adminApi\.resetMemberPlans\(\)/);
   assert.match(page, /function validate\(/, '保存前必须有前端校验');
-  assert.match(page, /window\.confirm\('保存后立即作用于全站价格页/, '配置变更需二次确认');
+  assert.match(page, /title: '保存会员套餐'/, '配置变更需结构化二次确认');
   assert.ok(!/from '\.\/components\/EChart'|from '\.\.\/components\/EChart'/.test(page));
   assert.match(api, /saveMemberPlans: \(plans: MemberPlan\[\]\)/);
   assert.match(api, /req<MemberPlansResult>\('\/api\/admin\/member-plans'\)/);
+});
+
+test('危险操作统一走结构化确认弹窗，不再使用浏览器原生 confirm/prompt', () => {
+  const ui = read('src/components/ui.tsx');
+  assert.match(ui, /export function ConfirmDialog/, '需要统一的确认弹窗组件');
+  assert.match(ui, /export function useConfirm/, '页面通过 hook 复用同一套弹窗');
+  assert.match(ui, /Escape/, '支持 Escape 取消');
+  const pages = fs.readdirSync(path.join(ROOT, 'src/pages')).filter((f) => /\.(tsx|ts)$/.test(f));
+  for (const file of pages) {
+    const src = read('src/pages/' + file);
+    assert.ok(!/window\.confirm\s*\(/.test(src), file + ' 不应再使用 window.confirm');
+    assert.ok(!/window\.prompt\s*\(/.test(src), file + ' 不应再使用 window.prompt');
+  }
 });
 
 test('兑换码档位来自后台套餐配置，不再硬编码三档', () => {

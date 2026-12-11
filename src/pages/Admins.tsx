@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { adminApi } from '../api';
 import type { AdminRow, AdminsResult } from '../api';
-import { ErrorMsg, Panel } from '../components/ui';
+import { ErrorMsg, Panel, useConfirm } from '../components/ui';
 import { fmtDateTime } from '../format';
 
 /** 管理员管理：仅超级管理员可见。创建/重置密码/禁用/删除普通管理员。 */
@@ -13,6 +13,7 @@ export function Admins() {
   const [busy, setBusy] = useState(false);
   const [busyId, setBusyId] = useState('');
   const [form, setForm] = useState({ username: '' });
+  const { ask, dialog } = useConfirm();
 
   async function load() {
     setError('');
@@ -35,38 +36,58 @@ export function Admins() {
     finally { setBusy(false); }
   }
 
-  async function reset(row: AdminRow) {
-    setBusyId(row.id); setError(''); setNotice('');
-    try {
-      // 密码由服务端随机生成并回显；管理员无需改密，也不显示任何提醒横幅
-      const r = await adminApi.resetAdminPassword(row.id);
-      setNotice(`✓ 已重置 ${r.username} 的密码为：${r.password || '（未回显）'}。旧登录态立即失效，请安全告知本人。`);
-      await load();
-    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
-    finally { setBusyId(''); }
+  function reset(row: AdminRow) {
+    ask({
+      title: '重置管理员密码', message: `确定重置 ${row.username} 的密码？`,
+      details: ['系统会生成随机初始密码，仅本次回显，请安全告知本人。', '该管理员所有设备的旧登录态立即失效。'],
+      confirmText: '确认重置', danger: true,
+      onConfirm: async () => {
+        setBusyId(row.id); setError(''); setNotice('');
+        try {
+          // 密码由服务端随机生成并回显；管理员无需改密，也不显示任何提醒横幅
+          const r = await adminApi.resetAdminPassword(row.id);
+          setNotice(`✓ 已重置 ${r.username} 的密码为：${r.password || '（未回显）'}。旧登录态立即失效，请安全告知本人。`);
+          await load();
+        } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+        finally { setBusyId(''); }
+      }
+    });
   }
 
-  async function toggle(row: AdminRow) {
+  function toggle(row: AdminRow) {
     const next = !row.disabled;
-    if (!window.confirm(`${next ? '禁用' : '启用'}管理员 ${row.username}？${next ? '禁用后其令牌立即失效。' : ''}`)) return;
-    setBusyId(row.id); setError(''); setNotice('');
-    try {
-      await adminApi.setAdminDisabled(row.id, next);
-      setNotice(`✓ 已${next ? '禁用' : '启用'} ${row.username}`);
-      await load();
-    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
-    finally { setBusyId(''); }
+    ask({
+      title: next ? '禁用管理员' : '启用管理员',
+      message: `${next ? '禁用' : '启用'}管理员 ${row.username}？`,
+      details: next ? ['禁用后其令牌立即失效，需重新登录后才能继续管理。'] : ['启用后该账号可重新登录后台。'],
+      confirmText: next ? '确认禁用' : '确认启用', danger: next,
+      onConfirm: async () => {
+        setBusyId(row.id); setError(''); setNotice('');
+        try {
+          await adminApi.setAdminDisabled(row.id, next);
+          setNotice(`✓ 已${next ? '禁用' : '启用'} ${row.username}`);
+          await load();
+        } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+        finally { setBusyId(''); }
+      }
+    });
   }
 
-  async function remove(row: AdminRow) {
-    if (!window.confirm(`确定删除管理员 ${row.username}？其令牌将立即失效，此操作不可撤销。`)) return;
-    setBusyId(row.id); setError(''); setNotice('');
-    try {
-      await adminApi.deleteAdmin(row.id);
-      setNotice(`✓ 已删除 ${row.username}`);
-      await load();
-    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
-    finally { setBusyId(''); }
+  function remove(row: AdminRow) {
+    ask({
+      title: '删除管理员', message: `确定删除管理员 ${row.username}？`,
+      details: ['其令牌将立即失效，此操作不可撤销。'],
+      confirmText: '确认删除', danger: true,
+      onConfirm: async () => {
+        setBusyId(row.id); setError(''); setNotice('');
+        try {
+          await adminApi.deleteAdmin(row.id);
+          setNotice(`✓ 已删除 ${row.username}`);
+          await load();
+        } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+        finally { setBusyId(''); }
+      }
+    });
   }
 
   return (
@@ -128,6 +149,7 @@ export function Admins() {
           </table>
         )}
       </Panel>
+      {dialog}
     </div>
   );
 }

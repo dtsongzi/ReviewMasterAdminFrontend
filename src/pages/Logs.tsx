@@ -144,7 +144,9 @@ export function Logs() {
               {LEVELS.map((l) => <option key={l} value={l}>{l || '全部'}</option>)}
             </select>
           </label>
-          <label>模块<input value={module} onChange={(e) => setModule(e.target.value)} placeholder="如 premarket / errors" /></label>
+          <label>模块<input value={module} onChange={(e) => setModule(e.target.value)} placeholder="如 qt-watch / rev-full" />
+            <small className="muted">填导航模块 key（见主站 navigation.ts），不是中文页面名</small>
+          </label>
           <label className="grow">关键字<input value={q} onChange={(e) => setQ(e.target.value)} placeholder="消息 / 堆栈内容" /></label>
           <label>
             条数
@@ -158,6 +160,7 @@ export function Logs() {
 
       <Panel title="日志摘要" extra={<span className="muted">采样 {fmtInt(summary ? summary.sampled : 0)} 条</span>}>
         {!summary ? <div className="loading">加载中…</div> : !summary.available ? <Empty text={summary.message || '暂无日志'} /> : (
+          <div className="table-scroll">
           <table className="table">
             <tbody>
               <tr><th>匹配日志</th><td>{fmtInt(summary.total)}</td><th>ERROR</th><td>{fmtInt(summary.error)}</td><th>WARN</th><td>{fmtInt(summary.warn)}</td></tr>
@@ -166,6 +169,7 @@ export function Logs() {
               </td></tr>
             </tbody>
           </table>
+          </div>
         )}
       </Panel>
 

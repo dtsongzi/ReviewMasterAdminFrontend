@@ -3,6 +3,7 @@ import {
   adminApi, type PaymentEvent, type PaymentOrderRow, type PaymentTraceResult, type AuditRow,
   type RefundRequestRow,
 } from '../api';
+import { fmtInt } from '../format';
 
 const STATUS_LABEL: Record<string, string> = {
   pending: '待支付', paid: '已支付', closed: '已关闭', refunded: '已退款',
@@ -12,6 +13,9 @@ const REQUEST_LABEL: Record<string, string> = {
   pending: '待审核', approved: '已退款', rejected: '已拒绝', failed: '退款失败',
   superseded: '已由新申请取代',
 };
+
+const PAGE_SIZE = 20;         // 订单/退款申请分页；后端支持 limit+offset
+const CAP_HINT = 50;          // 审计/异常事件后端上限，超出需明确提示截断
 
 function yuan(fen: number): string {
   const n = (Number(fen) || 0) / 100;
@@ -24,6 +28,11 @@ function time(ts: number): string {
 /** 支付订单运维：渠道状态、链路追踪、对账、部分退款与敏感操作审计。 */
 export function Payments() {
   const [orders, setOrders] = useState<PaymentOrderRow[]>([]);
+  const [orderPage, setOrderPage] = useState(0);
+  const [orderTotal, setOrderTotal] = useState(0);
+  const [requestPage, setRequestPage] = useState(0);
+  const [requestTotal, setRequestTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
   const [audit, setAudit] = useState<AuditRow[]>([]);
   const [requests, setRequests] = useState<RefundRequestRow[]>([]);
   const [requestFilter, setRequestFilter] = useState('pending');
@@ -43,25 +52,37 @@ export function Payments() {
   const [trace, setTrace] = useState<PaymentTraceResult | null>(null);
 
   async function load() {
+    setLoading(true);
     try {
       const [list, logs, reqs, events, ch] = await Promise.all([
-        adminApi.payments({ limit: 100, status, channel }),
-        adminApi.audit(50),
-        adminApi.refundRequests({ status: requestFilter, limit: 100 }),
-        adminApi.paymentEvents({ result: 'fail', limit: 50 }),
+        adminApi.payments({ limit: PAGE_SIZE, offset: orderPage * PAGE_SIZE, status, channel }),
+        adminApi.audit(CAP_HINT),
+        adminApi.refundRequests({ status: requestFilter, limit: PAGE_SIZE, offset: requestPage * PAGE_SIZE }),
+        adminApi.paymentEvents({ result: 'fail', limit: CAP_HINT }),
         adminApi.paymentChannels(),
       ]);
       setOrders(list.items);
+      setOrderTotal(list.total || 0);
       setAudit(logs.items);
       setRequests(reqs.items);
+      setRequestTotal(reqs.total || 0);
       setFailures(events.items);
       setChannels(ch);
+      setError('');
     } catch (e) {
       setError(e instanceof Error ? e.message : '加载失败');
-    }
+    } finally { setLoading(false); }
   }
 
-  useEffect(() => { void load(); }, [status, channel, requestFilter]);
+  useEffect(() => { void load(); }, [status, channel, requestFilter, orderPage, requestPage]);
+
+  const orderPages = Math.max(1, Math.ceil(orderTotal / PAGE_SIZE));
+  const requestPages = Math.max(1, Math.ceil(requestTotal / PAGE_SIZE));
+
+  useEffect(() => {
+    if (orderPage > 0 && orderPage >= orderPages) setOrderPage(orderPages - 1);
+    if (requestPage > 0 && requestPage >= requestPages) setRequestPage(requestPages - 1);
+  }, [orderPage, orderPages, requestPage, requestPages]);
 
   async function openTrace(no: string) {
     setError(''); setTraceNo(no); setTrace(null);
@@ -149,11 +170,11 @@ export function Payments() {
       <div className="page-head">
         <h1>支付订单</h1>
         <div className="toolbar">
-          <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="状态筛选">
+          <select value={status} onChange={(e) => { setStatus(e.target.value); setOrderPage(0); }} aria-label="状态筛选">
             <option value="">全部状态</option>
             {Object.entries(STATUS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
-          <select value={channel} onChange={(e) => setChannel(e.target.value)} aria-label="渠道筛选">
+          <select value={channel} onChange={(e) => { setChannel(e.target.value); setOrderPage(0); }} aria-label="渠道筛选">
             <option value="">全部渠道</option>
             <option value="alipay">支付宝</option>
             <option value="wechat">微信支付</option>
@@ -169,12 +190,13 @@ export function Payments() {
         <span className="storage-hint">未配置的渠道不会影响另一渠道，缺配置的环境会自动降级。</span>
       </div>
 
+      {loading ? <p className="storage-hint" role="status">正在加载订单与退款数据…</p> : null}
       {msg ? <p className="ok">{msg}</p> : null}
       {error ? <p className="err">{error}</p> : null}
 
       {failures.length ? (
         <div className="panel">
-          <h2>最近支付异常（{failures.length}）</h2>
+          <h2>最近支付异常（{failures.length}{failures.length >= CAP_HINT ? `，仅显示最近 ${CAP_HINT} 条` : ''}）</h2>
           <div className="trace-failures">
             {failures.slice(0, 12).map((e) => (
               <button type="button" key={e.id} className="trace-failure" onClick={() => void openTrace(e.out_trade_no)}>
@@ -189,8 +211,8 @@ export function Payments() {
 
       <div className="panel">
         <div className="page-head">
-          <h2>退款审核（{requests.length}）</h2>
-          <select value={requestFilter} onChange={(e) => setRequestFilter(e.target.value)} aria-label="退款申请状态筛选">
+          <h2>退款审核（本页 {requests.length} / 共 {fmtInt(requestTotal)}）</h2>
+          <select value={requestFilter} onChange={(e) => { setRequestFilter(e.target.value); setRequestPage(0); }} aria-label="退款申请状态筛选">
             <option value="pending">待审核</option>
             <option value="failed">退款失败</option>
             <option value="approved">已退款</option>
@@ -199,6 +221,7 @@ export function Payments() {
             <option value="">全部申请</option>
           </select>
         </div>
+        <div className="table-scroll">
         <table className="table">
           <thead>
             <tr><th>申请</th><th>订单号</th><th>用户</th><th>渠道</th><th>申请金额</th><th>原因</th><th>状态</th><th>操作</th></tr>
@@ -230,9 +253,19 @@ export function Payments() {
             {!requests.length ? <tr><td colSpan={8}>暂无{REQUEST_LABEL[requestFilter] || ''}退款申请</td></tr> : null}
           </tbody>
         </table>
+        </div>
+        <div className="pager">
+          <span>共 {fmtInt(requestTotal)} 条 · 第 {requestPage + 1} / {requestPages} 页</span>
+          <button type="button" disabled={requestPage <= 0} onClick={() => setRequestPage(0)}>首页</button>
+          <button type="button" disabled={requestPage <= 0} onClick={() => setRequestPage((p) => Math.max(0, p - 1))}>上一页</button>
+          <button type="button" disabled={requestPage >= requestPages - 1} onClick={() => setRequestPage((p) => Math.min(requestPages - 1, p + 1))}>下一页</button>
+          <button type="button" disabled={requestPage >= requestPages - 1} onClick={() => setRequestPage(requestPages - 1)}>末页</button>
+        </div>
         <p className="storage-hint">用户只能提交申请；只有点击「审核通过」才会调用支付渠道退款，拒绝与审核期间均不改变订单和会员状态。同一订单的审核中申请不可重复提交；失败单被新申请取代后不能再重试，原失败原因、审核人与时间保留在追踪记录中供查单。</p>
       </div>
 
+      <div className="page-head"><h2>支付订单（共 {fmtInt(orderTotal)}）</h2></div>
+      <div className="table-scroll">
       <table className="table">
         <thead>
           <tr><th>订单号</th><th>渠道</th><th>用户</th><th>套餐</th><th>金额</th><th>状态</th><th>创建时间</th><th>操作</th></tr>
@@ -259,6 +292,14 @@ export function Payments() {
           {!orders.length ? <tr><td colSpan={8}>暂无订单</td></tr> : null}
         </tbody>
       </table>
+      </div>
+      <div className="pager">
+        <span>第 {orderPage + 1} / {orderPages} 页</span>
+        <button type="button" disabled={orderPage <= 0} onClick={() => setOrderPage(0)}>首页</button>
+        <button type="button" disabled={orderPage <= 0} onClick={() => setOrderPage((p) => Math.max(0, p - 1))}>上一页</button>
+        <button type="button" disabled={orderPage >= orderPages - 1} onClick={() => setOrderPage((p) => Math.min(orderPages - 1, p + 1))}>下一页</button>
+        <button type="button" disabled={orderPage >= orderPages - 1} onClick={() => setOrderPage(orderPages - 1)}>末页</button>
+      </div>
 
       {approveFor ? (
         <div className="modal-mask" onClick={() => setApproveFor(null)}>
@@ -398,7 +439,8 @@ export function Payments() {
         </div>
       ) : null}
 
-      <h2>敏感操作审计</h2>
+      <h2>敏感操作审计（最近 {audit.length}{audit.length >= CAP_HINT ? `，上限 ${CAP_HINT} 条` : ''}）</h2>
+      <div className="table-scroll">
       <table className="table">
         <thead><tr><th>时间</th><th>操作人</th><th>动作</th><th>对象</th><th>详情</th></tr></thead>
         <tbody>
@@ -414,6 +456,7 @@ export function Payments() {
           {!audit.length ? <tr><td colSpan={5}>暂无审计记录</td></tr> : null}
         </tbody>
       </table>
+      </div>
     </div>
   );
 }

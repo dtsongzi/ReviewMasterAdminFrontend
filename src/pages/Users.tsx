@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { adminApi } from '../api';
 import type { BatchCodesResult, CodesResult, MemberCode, MemberPlan, UserRow, UsersResult } from '../api';
-import { Empty, ErrorMsg, Panel } from '../components/ui';
+import { Empty, ErrorMsg, Panel, useConfirm } from '../components/ui';
 import { fmtDate, fmtDateTime, fmtInt } from '../format';
 import { useAuth } from '../auth';
 
@@ -27,6 +27,7 @@ function canOperate(status: string) { return status === 'unused' || status === '
 export function Users() {
   // 重置用户密码仅超级管理员可用（后端也用 requireSuper 兜底，前端仅控制入口可见性）
   const { superAdmin } = useAuth();
+  const { ask, dialog } = useConfirm();
 
   // 用户列表
   const [kw, setKw] = useState('');
@@ -104,6 +105,11 @@ export function Users() {
   const totalPages = data ? Math.max(1, Math.ceil(data.total / SIZE)) : 1;
   const codeTotalPages = codes ? Math.max(1, Math.ceil(codes.total / codeSize)) : 1;
 
+  // 搜索/删除导致结果变少时，当前页可能越界成空白页，自动回退到最后一页。
+  useEffect(() => {
+    if (data && page > totalPages) setPage(totalPages);
+  }, [data, page, totalPages]);
+
   // 筛选/批量操作后总数可能变小，当前页码越界会显示空白页，自动回退到最后一页。
   useEffect(() => {
     if (codes && codePage > 0 && codePage >= codeTotalPages) {
@@ -121,53 +127,80 @@ export function Users() {
     if (selectAllRef.current) selectAllRef.current.indeterminate = someVisibleSelected && !allVisibleSelected;
   }, [someVisibleSelected, allVisibleSelected]);
 
-  async function toggleBan(u: UserRow) {
-    setError('');
+  function toggleBan(u: UserRow) {
+    const who = u.phone || u.email || u.id;
     if (u.banned) {
-      if (!window.confirm(`确定解封 ${u.phone || u.email || u.id}？`)) return;
-      setBusyId(u.id);
-      try { await adminApi.unbanUser(u.id); setVer((v) => v + 1); }
-      catch (e) { setError(e instanceof Error ? e.message : String(e)); }
-      finally { setBusyId(''); }
+      ask({
+        title: '解封账号', message: `确定解封 ${who}？`,
+        details: ['解封后该用户可重新登录，原有会员与数据保持不变。'],
+        confirmText: '确认解封',
+        onConfirm: async () => {
+          setError(''); setBusyId(u.id);
+          try { await adminApi.unbanUser(u.id); setVer((v) => v + 1); }
+          catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+          finally { setBusyId(''); }
+        }
+      });
       return;
     }
-    const reason = window.prompt('封禁原因（可选）', '');
-    if (reason === null) return;
-    setBusyId(u.id);
-    try { await adminApi.banUser(u.id, reason); setVer((v) => v + 1); }
-    catch (e) { setError(e instanceof Error ? e.message : String(e)); }
-    finally { setBusyId(''); }
+    ask({
+      title: '封禁账号', message: `确定封禁 ${who}？`,
+      details: ['封禁后该用户所有登录态立即失效，无法登录；账号数据保留。'],
+      input: { label: '封禁原因（可选，记入审计）', placeholder: '如：异常下单', maxLength: 200 },
+      confirmText: '确认封禁', danger: true,
+      onConfirm: async (reason) => {
+        setError(''); setBusyId(u.id);
+        try { await adminApi.banUser(u.id, reason); setVer((v) => v + 1); }
+        catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+        finally { setBusyId(''); }
+      }
+    });
   }
 
-  async function resetPassword(u: UserRow) {
+  function resetPassword(u: UserRow) {
     const who = u.phone || u.email || u.id;
-    setBusyId(u.id);
-    setError('');
-    setNotice('');
-    try {
-      const r = await adminApi.resetUserPassword(u.id);
-      // 随机初始密码只在这里回显一次；之后仍可在列表「初始密码」列查看，直到用户自行改密。
-      setNotice(`✓ 已重置 ${who} 的密码为：${r.password || '（未回显）'}。该用户所有旧登录态立即失效，网站顶部会提示其修改密码。`);
-      setVer((v) => v + 1); // 刷新列表，展示新密码与「初始密码」标识
-    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
-    finally { setBusyId(''); }
+    ask({
+      title: '重置用户密码',
+      message: `确定重置 ${who} 的密码？`,
+      details: [
+        '系统会生成随机初始密码，仅管理员可见。',
+        '该用户所有设备的旧登录态立即失效，网站顶部会提示其尽快修改密码。',
+      ],
+      confirmText: '确认重置', danger: true,
+      onConfirm: async () => {
+        setBusyId(u.id); setError(''); setNotice('');
+        try {
+          const r = await adminApi.resetUserPassword(u.id);
+          // 随机初始密码只在这里回显一次；之后仍可在列表「初始密码」列查看，直到用户自行改密。
+          setNotice(`✓ 已重置 ${who} 的密码为：${r.password || '（未回显）'}。该用户所有旧登录态立即失效，网站顶部会提示其修改密码。`);
+          setVer((v) => v + 1); // 刷新列表，展示新密码与「初始密码」标识
+        } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+        finally { setBusyId(''); }
+      }
+    });
   }
 
-  async function deleteUser(u: UserRow) {
+  function deleteUser(u: UserRow) {
     const who = u.nickname || u.phone || u.email || u.id;
     // 删除不可逆：账号匿名化并移入已注销账号留档库，旧登录态立即失效。
-    if (!window.confirm(`确定删除账号 ${who}？\n\n该账号会被匿名化并移入「已注销账号」留档库，本人将无法再登录，旧登录态立即失效。此操作不可撤销。`)) return;
-    const reason = window.prompt('删除原因（可选，会记入后台审计）', '');
-    if (reason === null) return;
-    setBusyId(u.id);
-    setError('');
-    setNotice('');
-    try {
-      await adminApi.deleteUser(u.id, reason);
-      setNotice(`✓ 已删除账号 ${who}，可在「已注销账号」中查询留档。`);
-      setVer((v) => v + 1);
-    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
-    finally { setBusyId(''); }
+    ask({
+      title: '删除账号', message: `确定删除账号 ${who}？`,
+      details: [
+        '账号会被匿名化并移入「已注销账号」留档库，本人将无法再登录。',
+        '所有旧登录态立即失效，此操作不可撤销。',
+      ],
+      input: { label: '删除原因（可选，记入后台审计）', placeholder: '如：用户主动申请注销', maxLength: 200 },
+      confirmText: '确认删除', danger: true,
+      onConfirm: async (reason) => {
+        setBusyId(u.id); setError(''); setNotice('');
+        try {
+          await adminApi.deleteUser(u.id, reason);
+          setNotice(`✓ 已删除账号 ${who}，可在「已注销账号」中查询留档。`);
+          setVer((v) => v + 1);
+        } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+        finally { setBusyId(''); }
+      }
+    });
   }
 
   async function generate(e: FormEvent) {
@@ -229,18 +262,28 @@ export function Users() {
     }
   }
 
-  async function markSold(code: string) {
-    if (!window.confirm(`确认兑换码 ${code} 已卖出？标记后不可再卖，也不可撤回。`)) return;
-    setCodeError('');
-    try { await adminApi.markSold(code); setCodeVer((v) => v + 1); }
-    catch (e) { setCodeError(e instanceof Error ? e.message : String(e)); }
+  function markSold(code: string) {
+    ask({
+      title: '标记已卖出', message: `确认兑换码 ${code} 已卖出？`,
+      details: ['标记后不可再卖，也不可撤回。'], confirmText: '确认标记',
+      onConfirm: async () => {
+        setCodeError('');
+        try { await adminApi.markSold(code); setCodeVer((v) => v + 1); }
+        catch (e) { setCodeError(e instanceof Error ? e.message : String(e)); }
+      }
+    });
   }
 
-  async function discard(code: string) {
-    if (!window.confirm(`确定废弃兑换码 ${code}？废弃后不可使用。`)) return;
-    setCodeError('');
-    try { await adminApi.discardCode(code); setCodeVer((v) => v + 1); }
-    catch (e) { setCodeError(e instanceof Error ? e.message : String(e)); }
+  function discard(code: string) {
+    ask({
+      title: '废弃兑换码', message: `确定废弃兑换码 ${code}？`,
+      details: ['废弃后不可使用，也不能恢复。'], confirmText: '确认废弃', danger: true,
+      onConfirm: async () => {
+        setCodeError('');
+        try { await adminApi.discardCode(code); setCodeVer((v) => v + 1); }
+        catch (e) { setCodeError(e instanceof Error ? e.message : String(e)); }
+      }
+    });
   }
 
   async function runBatch(action: 'sell' | 'discard') {
@@ -251,23 +294,29 @@ export function Users() {
     const warning = action === 'discard'
       ? '废弃后不可恢复，也不能再兑换。已激活的兑换码不会被废弃。'
       : '标记后不可撤销，只有已卖出的码才能被用户兑换；已卖出 / 已激活 / 已废弃的码会跳过。';
-    if (!window.confirm(`${label}：共 ${list.length} 个兑换码\n${preview}\n\n${warning}\n\n确认继续？`)) return;
-    setBatchBusy(action);
-    setCodeError('');
-    setBatchResult(null);
-    try {
-      const result = action === 'sell'
-        ? await adminApi.markSoldBatch(list)
-        : await adminApi.discardCodesBatch(list);
-      setBatchResult({ action: label, result });
-      // 失败的码保留选中，便于修正后直接重试；成功的清掉
-      setSelected(new Set(result.items.filter((x) => !x.ok).map((x) => x.code)));
-      setCodeVer((v) => v + 1);
-    } catch (e) {
-      setCodeError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBatchBusy('');
-    }
+    ask({
+      title: label, message: `共 ${list.length} 个兑换码：${preview}`,
+      details: [warning, '确认后才会真正执行，可随时取消。'],
+      confirmText: '确认继续', danger: action === 'discard',
+      onConfirm: async () => {
+        setBatchBusy(action);
+        setCodeError('');
+        setBatchResult(null);
+        try {
+          const result = action === 'sell'
+            ? await adminApi.markSoldBatch(list)
+            : await adminApi.discardCodesBatch(list);
+          setBatchResult({ action: label, result });
+          // 失败的码保留选中，便于修正后直接重试；成功的清掉
+          setSelected(new Set(result.items.filter((x) => !x.ok).map((x) => x.code)));
+          setCodeVer((v) => v + 1);
+        } catch (e) {
+          setCodeError(e instanceof Error ? e.message : String(e));
+        } finally {
+          setBatchBusy('');
+        }
+      }
+    });
   }
 
   return (
@@ -557,6 +606,7 @@ export function Users() {
           </div>
         ) : null}
       </Panel>
+      {dialog}
     </div>
   );
 }

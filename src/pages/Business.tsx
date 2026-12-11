@@ -60,6 +60,7 @@ export function Business() {
       ) : null}
       <Panel title={'各模块转化 / 渗透 / 错误（近 ' + days + ' 天）'} extra={data ? <span className="muted">总用户 {fmtInt(data.totalUsers)}</span> : null}>
         {!data ? <div className="loading">加载中…</div> : modules.length === 0 ? <Empty /> : (
+          <div className="table-scroll">
           <table className="table">
             <thead>
               <tr>
@@ -88,6 +89,7 @@ export function Business() {
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </Panel>
     </div>

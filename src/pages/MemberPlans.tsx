@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { adminApi } from '../api';
 import type { MemberPlan, MemberPlansResult } from '../api';
-import { ErrorMsg, Kpi, Panel } from '../components/ui';
+import { ErrorMsg, Kpi, Panel, useConfirm } from '../components/ui';
 import { fmtDateTime, fmtInt } from '../format';
 
 // 编辑态用字符串存金额，避免输入 "19." 时被立刻四舍五入成 "19"，导致没法输小数。
@@ -63,6 +63,7 @@ export function MemberPlans() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const { ask, dialog } = useConfirm();
 
   useEffect(() => {
     let alive = true;
@@ -117,34 +118,47 @@ export function MemberPlans() {
     setNotice('');
   }
 
-  async function save() {
+  function save() {
     if (!dirty || busy) return;
     const err = validate(form);
     if (err) { setError(err); return; }
-    if (!window.confirm('保存后立即作用于全站价格页、兑换码与支付宝下单，确定继续？')) return;
-    setBusy(true); setError(''); setNotice('');
-    try {
-      const r = await adminApi.saveMemberPlans(form.map(fromDraft));
-      const draft = r.plans.map(toDraft);
-      setForm(draft); setBaseline(snapshot(draft)); setMeta(r);
-      setNotice('✓ 已保存并生效');
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally { setBusy(false); }
+    ask({
+      title: '保存会员套餐',
+      message: '保存后立即作用于全站价格页、兑换码与支付宝下单，确定继续？',
+      details: ['已生成的兑换码仍按生成时的快照开通，不受本次改动影响。'],
+      confirmText: '确认保存',
+      onConfirm: async () => {
+        setBusy(true); setError(''); setNotice('');
+        try {
+          const r = await adminApi.saveMemberPlans(form.map(fromDraft));
+          const draft = r.plans.map(toDraft);
+          setForm(draft); setBaseline(snapshot(draft)); setMeta(r);
+          setNotice('✓ 已保存并生效');
+        } catch (e) {
+          setError(e instanceof Error ? e.message : String(e));
+        } finally { setBusy(false); }
+      }
+    });
   }
 
-  async function reset() {
+  function reset() {
     if (busy) return;
-    if (!window.confirm('恢复出厂档位与价格会覆盖当前配置，确定继续？')) return;
-    setBusy(true); setError(''); setNotice('');
-    try {
-      const r = await adminApi.resetMemberPlans();
-      const draft = r.plans.map(toDraft);
-      setForm(draft); setBaseline(snapshot(draft)); setMeta(r);
-      setNotice('✓ 已恢复默认档位');
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally { setBusy(false); }
+    ask({
+      title: '恢复出厂套餐', message: '恢复出厂档位与价格会覆盖当前配置，确定继续？',
+      details: ['当前价格、时长与停用状态会被全部替换，已生成兑换码不受影响。'],
+      confirmText: '确认恢复', danger: true,
+      onConfirm: async () => {
+        setBusy(true); setError(''); setNotice('');
+        try {
+          const r = await adminApi.resetMemberPlans();
+          const draft = r.plans.map(toDraft);
+          setForm(draft); setBaseline(snapshot(draft)); setMeta(r);
+          setNotice('✓ 已恢复默认档位');
+        } catch (e) {
+          setError(e instanceof Error ? e.message : String(e));
+        } finally { setBusy(false); }
+      }
+    });
   }
 
   return (
@@ -226,6 +240,7 @@ export function MemberPlans() {
           <li>ID 是订单与兑换码的关联键，修改 ID 后老码仍按原天数续期，但新码将使用新 ID，请谨慎。</li>
         </ul>
       </Panel>
+      {dialog}
     </div>
   );
 }

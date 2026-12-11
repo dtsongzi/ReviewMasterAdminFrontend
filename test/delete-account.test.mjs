@@ -22,8 +22,9 @@ test('用户列表：删除账号按钮放在封禁/重置密码之后，且仅�
   assert.ok(ban > -1 && reset > -1 && del > -1, '封禁、重置密码、删除账号三个入口都要存在');
   assert.ok(ban < reset && reset < del, '删除账号按钮必须在封禁、重置密码之后');
   assert.match(src, /\{superAdmin && u\.banReason !== 'account_deleted' \? \(/, '仅超管可见且排除已注销账号');
-  assert.match(src, /window\.confirm\(`确定删除账号/, '删除不可逆，必须二次确认');
-  assert.match(src, /window\.prompt\('删除原因/, '删除原因记入审计');
+  assert.match(src, /title: '删除账号'/, '删除不可逆，必须结构化二次确认');
+  assert.match(src, /input: \{ label: '删除原因/, '删除原因记入审计');
+  assert.match(src, /danger: true/, '危险操作需红色确认态');
   assert.match(src, /adminApi\.deleteUser\(u\.id, reason\)/, '确认后调用删除接口');
 });
 
