@@ -440,3 +440,23 @@ button { font-family: inherit; }
 .trace-result.ok { color: #067647; background: #ecfdf3; }
 .trace-result.fail { color: #b42318; background: #fef3f2; }
 .trace-result.warn { color: #b54708; background: #fffaeb; }
+
+/* ---------- 消息公告 ---------- */
+.field select {
+  width: 100%; box-sizing: border-box; padding: 8px 10px; font-size: 13px;
+  border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--text);
+  font-family: inherit;
+}
+.field select:focus { outline: none; border-color: var(--accent); }
+.notice-preview {
+  margin: 4px 0 12px; padding: 10px 12px; border: 1px solid var(--line);
+  border-radius: 8px; background: #f8fafc;
+}
+.notice-preview-h { display: flex; align-items: center; gap: 6px; font-size: 13px; margin-bottom: 8px; }
+.notice-preview-list { max-height: 220px; overflow-y: auto; }
+.notice-preview-row {
+  display: flex; align-items: center; gap: 10px; padding: 5px 2px;
+  border-bottom: 1px solid #eef2f7; font-size: 12.5px; cursor: pointer;
+}
+.notice-preview-row:last-child { border-bottom: none; }
+.notice-preview-row > span:first-of-type { min-width: 110px; }

@@ -10,6 +10,7 @@ const NAV: NavItem[] = [
   { to: '/', label: '数据概览', end: true },
   { to: '/users', label: '用户管理' },
   { to: '/users/deleted', label: '已注销账号' },
+  { to: '/notices', label: '消息公告' },
   { to: '/business', label: '业务指标' },
   { to: '/member', label: '会员模块', children: [
     { to: '/member/access', label: '会员模块权限' },

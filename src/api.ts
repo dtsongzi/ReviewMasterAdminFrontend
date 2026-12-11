@@ -55,7 +55,7 @@ export interface MemberState {
 }
 export interface UsedCode { code: string; plan: string; days: number; usedAt: number | null; }
 export interface UserRow {
-  id: string; email: string | null; phone: string | null;
+  id: string; email: string | null; phone: string | null; nickname: string | null;
   createdAt: number | null; via: string | null; member: MemberState; lastActive: number | null;
   banned: boolean; banReason: string | null; bannedAt: number | null; usedCode: UsedCode | null;
   // 超管重置后的初始密码（仅未改密时可查看），用户自助改密后标记清除、密码置空
@@ -164,6 +164,33 @@ export interface MemberPlansResult {
   plans: MemberPlan[]; defaults: MemberPlan[]; maxPlans: number;
   updatedAt: number | null; updatedBy: string | null; isDefault: boolean;
   issues?: string[];
+}
+
+// ---------- 消息公告 ----------
+export interface NoticeTemplate {
+  id: string; label: string; title: string; body: string; level: 'info' | 'warn';
+}
+export interface NoticeModule { key: string; label: string; path: string; }
+export interface NoticeMetaResult {
+  ok: boolean; templates: NoticeTemplate[]; modules: NoticeModule[]; maxTitle: number; maxBody: number;
+}
+export interface NoticeItem {
+  id: string; title: string; body: string; level: 'info' | 'warn';
+  actionKey: string; action: string; actionLabel: string;
+  templateId: string; audience: string; recipients: string[];
+  createdAt: number; createdBy: string;
+}
+export interface NoticeListResult { ok: boolean; items: NoticeItem[]; }
+export interface NoticePreviewRow {
+  id: string; nickname: string; phone: string; email: string; isPro: boolean;
+}
+export interface NoticePreviewResult {
+  ok: boolean; total: number; items: NoticePreviewRow[]; audience: string;
+}
+export interface NoticePublishInput {
+  templateId?: string; title: string; body: string; level: 'info' | 'warn';
+  action: string;
+  audience: { scope: 'all' | 'selected'; q: string; member: 'all' | 'pro' | 'free'; excludedUserIds: string[] };
 }
 
 // ---------- 会员课程 ----------
@@ -516,6 +543,26 @@ export const adminApi = {
     if (params.q) qs.set('q', params.q);
     return req<UsersResult>('/api/admin/users?' + qs.toString());
   },
+  noticesMeta: () => req<NoticeMetaResult>('/api/admin/notices/meta'),
+  notices: () => req<NoticeListResult>('/api/admin/notices'),
+  noticePreview: (params: {
+    q?: string; member?: string; scope?: string;
+    excludedUserIds?: string[]; userIds?: string[];
+  }) => {
+    const qs = new URLSearchParams();
+    if (params.q) qs.set('q', params.q);
+    if (params.member && params.member !== 'all') qs.set('member', params.member);
+    if (params.scope) qs.set('scope', params.scope);
+    if (params.excludedUserIds?.length) qs.set('excludedUserIds', params.excludedUserIds.join(','));
+    if (params.userIds?.length) qs.set('userIds', params.userIds.join(','));
+    return req<NoticePreviewResult>('/api/admin/notices/preview?' + qs.toString());
+  },
+  publishNotice: (input: NoticePublishInput) =>
+    req<{ ok: boolean; item: NoticeItem; recipientCount: number }>('/api/admin/notices', {
+      method: 'POST', body: JSON.stringify(input),
+    }),
+  revokeNotice: (id: string) =>
+    req<{ ok: boolean; id: string }>('/api/admin/notices/' + encodeURIComponent(id), { method: 'DELETE' }),
   deletedAccounts: (params: { page: number; size: number; q?: string }) => {
     const qs = new URLSearchParams({ page: String(params.page), size: String(params.size) });
     if (params.q) qs.set('q', params.q);
