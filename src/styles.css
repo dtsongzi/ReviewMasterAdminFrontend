@@ -53,7 +53,8 @@ button { font-family: inherit; }
 }
 .topbar-title { font-weight: 600; color: var(--muted); font-size: 13px; letter-spacing: .04em; }
 .who { display: flex; align-items: center; gap: 12px; font-size: 13px; }
-.content { padding: 24px; max-width: 1320px; width: 100%; }
+/* 用户列表等宽表需要更多横向空间：放宽内容上限，超宽表在自身容器内横向滚动，不挤压换行。 */
+.content { padding: 24px; max-width: 1760px; width: 100%; }
 
 .page-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; gap: 12px; flex-wrap: wrap; }
 .page-head h1 { font-size: 20px; }
@@ -205,6 +206,12 @@ button { font-family: inherit; }
 .badge.sold { background: #dbeafe; color: #1e40af; }
 .table-scroll { overflow-x: auto; }
 .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+/* 用户管理子列表：列多时宁可横向滚动，也不要把初始密码/日期/状态挤成多行。 */
+.table-users { min-width: 1180px; width: 100%; }
+.table-users th, .table-users td { white-space: nowrap; }
+.table-users th { padding: 9px 12px; }
+.table-users td { padding: 9px 12px; }
+.table-users .ma-actions { flex-wrap: nowrap; gap: 6px; }
 
 /* 会员模块权限：三态配置 + 权益对照预览 */
 .ma-actions { display: flex; gap: 8px; flex-wrap: wrap; }

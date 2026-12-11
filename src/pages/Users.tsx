@@ -285,7 +285,8 @@ export function Users() {
       <Panel title={'用户列表' + (data ? ' · 共 ' + fmtInt(data.total) + ' 人' : '')}>
         {!data ? <div className="loading">加载中…</div> : data.items.length === 0 ? <Empty /> : (
           <>
-            <table className="table">
+            <div className="table-scroll">
+            <table className="table table-users">
               <thead>
                 <tr>
                   <th>ID</th><th>邮箱</th><th>手机号</th><th>初始密码</th><th>会员</th><th>状态</th>
@@ -354,6 +355,7 @@ export function Users() {
                 ))}
               </tbody>
             </table>
+            </div>
             <div className="pager">
               <button className="btn-ghost" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>上一页</button>
               <span>第 {page} / {totalPages} 页</span>

@@ -27,6 +27,15 @@ test('用户列表：删除账号按钮放在封禁/重置密码之后，且仅�
   assert.match(src, /adminApi\.deleteUser\(u\.id, reason\)/, '确认后调用删除接口');
 });
 
+test('用户子列表：加宽内容区并让宽表横向滚动，不再挤压换行', () => {
+  const css = read('src/styles.css');
+  const users = read('src/pages/Users.tsx');
+  assert.match(css, /\.content \{[^}]*max-width: 1760px/, '内容区上限需放宽给宽表');
+  assert.match(css, /\.table-users \{[^}]*min-width: 1180px/, '用户表要保留最小宽度');
+  assert.match(css, /\.table-users th, \.table-users td \{[^}]*white-space: nowrap/, '列内容不得换行');
+  assert.match(users, /<div className="table-scroll">\s*<table className="table table-users">/, '用户表应包在横向滚动容器内');
+});
+
 test('已注销账号留档库：展示账号名并区分超管删除，账号名不唯一', () => {
   const page = read('src/pages/DeletedAccounts.tsx');
   assert.match(page, /账号名/, '留档库需展示账号名');
