@@ -153,6 +153,23 @@ export function Users() {
     finally { setBusyId(''); }
   }
 
+  async function deleteUser(u: UserRow) {
+    const who = u.nickname || u.phone || u.email || u.id;
+    // 删除不可逆：账号匿名化并移入已注销账号留档库，旧登录态立即失效。
+    if (!window.confirm(`确定删除账号 ${who}？\n\n该账号会被匿名化并移入「已注销账号」留档库，本人将无法再登录，旧登录态立即失效。此操作不可撤销。`)) return;
+    const reason = window.prompt('删除原因（可选，会记入后台审计）', '');
+    if (reason === null) return;
+    setBusyId(u.id);
+    setError('');
+    setNotice('');
+    try {
+      await adminApi.deleteUser(u.id, reason);
+      setNotice(`✓ 已删除账号 ${who}，可在「已注销账号」中查询留档。`);
+      setVer((v) => v + 1);
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    finally { setBusyId(''); }
+  }
+
   async function generate(e: FormEvent) {
     e.preventDefault();
     if (!plan) { setCodeError('请先配置并启用至少一个会员套餐'); return; }
@@ -319,6 +336,16 @@ export function Users() {
                             title="仅超级管理员可重置用户密码；重置后该用户旧登录态立即失效"
                           >
                             重置密码
+                          </button>
+                        ) : null}
+                        {superAdmin && u.banReason !== 'account_deleted' ? (
+                          <button
+                            className="btn-danger btn-sm"
+                            disabled={busyId === u.id}
+                            onClick={() => deleteUser(u)}
+                            title="仅超级管理员可删除账号；账号将匿名化并移入已注销账号留档库，不可撤销"
+                          >
+                            删除账号
                           </button>
                         ) : null}
                       </div>

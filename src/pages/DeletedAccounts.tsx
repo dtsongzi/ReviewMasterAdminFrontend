@@ -47,7 +47,7 @@ export function DeletedAccounts() {
 
       <Panel title="注销留档">
         <form className="filters" onSubmit={submit}>
-          <label>用户 ID / 邮箱 / 手机号<input value={kw} onChange={(e) => setKw(e.target.value)} placeholder="输入关键字" /></label>
+          <label>用户 ID / 账号名 / 邮箱 / 手机号<input value={kw} onChange={(e) => setKw(e.target.value)} placeholder="输入关键字" /></label>
           <button type="submit">查询</button>
         </form>
 
@@ -55,7 +55,7 @@ export function DeletedAccounts() {
           <table className="table">
             <thead>
               <tr>
-                <th>注销时间</th><th>原邮箱</th><th>原手机号</th><th>用户 ID</th>
+                <th>注销时间</th><th>账号名</th><th>原邮箱</th><th>原手机号</th><th>用户 ID</th>
                 <th>原套餐</th><th>注册时间</th><th>来源</th><th>方式</th>
               </tr>
             </thead>
@@ -63,13 +63,14 @@ export function DeletedAccounts() {
               {(data?.items || []).map((r) => (
                 <tr key={r.id}>
                   <td>{fmtDateTime(r.deleted_at)}</td>
+                  <td>{r.nickname || '—'}</td>
                   <td>{r.email}</td>
                   <td>{r.phone || '—'}</td>
                   <td>{r.user_id}</td>
                   <td>{r.plan}</td>
                   <td>{r.created_at ? fmtDateTime(r.created_at) : '—'}</td>
                   <td>{r.via || '—'}</td>
-                  <td>{r.reason === 'self_delete' ? '用户自助注销' : r.reason}</td>
+                  <td>{r.reason === 'self_delete' ? '用户自助注销' : (r.reason === 'admin_delete' ? '超管删除' : r.reason)}</td>
                 </tr>
               ))}
             </tbody>

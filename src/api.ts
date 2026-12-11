@@ -65,8 +65,8 @@ export interface UsersResult { items: UserRow[]; total: number; page: number; si
 
 // 已注销账号留档：注销前的账号快照，不含密码/令牌。
 export interface DeletedAccountRow {
-  id: number; user_id: string; email: string; phone: string | null; plan: string;
-  via: string | null; created_at: number | null; deleted_at: number; reason: string;
+  id: number; user_id: string; email: string; phone: string | null; nickname: string | null;
+  plan: string; via: string | null; created_at: number | null; deleted_at: number; reason: string;
 }
 export interface DeletedAccountsResult {
   items: DeletedAccountRow[]; total: number; page: number; size: number;
@@ -588,6 +588,12 @@ export const adminApi = {
     req<{ id: string; email: string | null; password?: string; mustChangePassword: boolean }>(
       `/api/admin/users/${encodeURIComponent(id)}/password`,
       { method: 'POST', body: JSON.stringify({}) }
+    ),
+  // 删除用户账号（仅超管）：账号匿名化后移入已注销账号留档库，旧登录态立即失效。
+  deleteUser: (id: string, reason?: string) =>
+    req<{ id: string; deleted: boolean; reason: string }>(
+      `/api/admin/users/${encodeURIComponent(id)}/delete`,
+      { method: 'POST', body: JSON.stringify({ reason: reason || '' }) }
     ),
 
   // 会员兑换码
